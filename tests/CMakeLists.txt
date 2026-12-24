@@ -84,8 +84,7 @@ set_target_properties(cvkit_test_infer PROPERTIES
 )
 catch_discover_tests(cvkit_test_infer)
 
-# classicdet 算法库集成：cvkit Source 读帧，调度层放置内存后调用当前仓库编出的 .so。
-# 对比 st/mt/cuda 时同一进程 dlopen 三份库，走 C 接口；业务链接只链其中一份，走 C++ Create。
+# classicdet 算法库集成：cvkit Source 读帧，CapabilitySession 放置内存并调度背景模型节点。
 set(CVKIT_CLASSICDET_ROOT "${CMAKE_SOURCE_DIR}/../classicdet" CACHE PATH "classicdet source root for background-model integration tests")
 set(CVKIT_CLASSICDET_LIB_DIR "${CVKIT_CLASSICDET_ROOT}/build/lib" CACHE PATH "directory containing libclassicdet_*.so")
 set(CVKIT_CLASSICDET_VIDEO "${CVKIT_CLASSICDET_ROOT}/assets/mouse_1080p_22s.mp4" CACHE FILEPATH "video used by classicdet integration tests")
@@ -98,51 +97,35 @@ else()
     set(CVKIT_CLASSICDET_HOST_ARCH "")
 endif()
 
-set(_cvkit_classicdet_header "${CVKIT_CLASSICDET_ROOT}/include/api/background_model.h")
 set(_cvkit_classicdet_st "${CVKIT_CLASSICDET_LIB_DIR}/libclassicdet_${CVKIT_CLASSICDET_HOST_ARCH}_st.so")
 set(_cvkit_classicdet_mt "${CVKIT_CLASSICDET_LIB_DIR}/libclassicdet_${CVKIT_CLASSICDET_HOST_ARCH}_mt.so")
 set(_cvkit_classicdet_cuda "${CVKIT_CLASSICDET_LIB_DIR}/libclassicdet_cuda.so")
 
-if(CVKIT_CLASSICDET_HOST_ARCH AND EXISTS "${_cvkit_classicdet_header}" AND EXISTS "${_cvkit_classicdet_st}" AND EXISTS "${_cvkit_classicdet_mt}")
-    add_library(cvkit_classicdet_mt SHARED IMPORTED)
-    set_target_properties(cvkit_classicdet_mt PROPERTIES
-        IMPORTED_LOCATION "${_cvkit_classicdet_mt}"
-        INTERFACE_INCLUDE_DIRECTORIES "${CVKIT_CLASSICDET_ROOT}/include"
-    )
-
+if(CVKIT_CLASSICDET_HOST_ARCH AND EXISTS "${_cvkit_classicdet_st}" AND EXISTS "${_cvkit_classicdet_mt}")
     set(_cvkit_classicdet_with_cuda OFF)
     if(EXISTS "${_cvkit_classicdet_cuda}" AND TARGET CUDA::cudart)
         set(_cvkit_classicdet_with_cuda ON)
-        add_library(cvkit_classicdet_cuda SHARED IMPORTED)
-        set_target_properties(cvkit_classicdet_cuda PROPERTIES
-            IMPORTED_LOCATION "${_cvkit_classicdet_cuda}"
-            INTERFACE_INCLUDE_DIRECTORIES "${CVKIT_CLASSICDET_ROOT}/include"
-        )
     endif()
 
     add_executable(cvkit_test_classicdet
         test_classicdet.cpp
     )
-    target_include_directories(cvkit_test_classicdet PRIVATE "${CVKIT_CLASSICDET_ROOT}/include")
     target_link_libraries(cvkit_test_classicdet
         PRIVATE
             cvkit::media
+            cvkit::infer
             Catch2::Catch2WithMain
-            ${CMAKE_DL_LIBS}
     )
     target_compile_definitions(cvkit_test_classicdet PRIVATE
         CVKIT_CLASSICDET_LIB_DIR="${CVKIT_CLASSICDET_LIB_DIR}"
-        CVKIT_CLASSICDET_HOST_ARCH="${CVKIT_CLASSICDET_HOST_ARCH}"
         CVKIT_CLASSICDET_VIDEO="${CVKIT_CLASSICDET_VIDEO}"
     )
     if(_cvkit_classicdet_with_cuda)
         target_compile_definitions(cvkit_test_classicdet PRIVATE CVKIT_WITH_CLASSICDET_CUDA=1)
-        target_link_libraries(cvkit_test_classicdet PRIVATE CUDA::cudart)
     endif()
     target_compile_features(cvkit_test_classicdet PRIVATE cxx_std_17)
     set_target_properties(cvkit_test_classicdet PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin
-        BUILD_RPATH "${CVKIT_CLASSICDET_LIB_DIR}"
     )
     catch_discover_tests(cvkit_test_classicdet)
 
@@ -152,17 +135,17 @@ if(CVKIT_CLASSICDET_HOST_ARCH AND EXISTS "${_cvkit_classicdet_header}" AND EXIST
     target_link_libraries(cvkit_test_classicdet_mt
         PRIVATE
             cvkit::media
-            cvkit_classicdet_mt
+            cvkit::infer
             Catch2::Catch2WithMain
     )
     target_compile_definitions(cvkit_test_classicdet_mt PRIVATE
-        CVKIT_CLASSICDET_LINKED_BACKEND=classicdet::Backend::CpuMt
+        CVKIT_CLASSICDET_SESSION_BACKEND=cvkit::infer::BackgroundModelBackend::cpu_mt
+        CVKIT_CLASSICDET_LIB_DIR="${CVKIT_CLASSICDET_LIB_DIR}"
         CVKIT_CLASSICDET_VIDEO="${CVKIT_CLASSICDET_VIDEO}"
     )
     target_compile_features(cvkit_test_classicdet_mt PRIVATE cxx_std_17)
     set_target_properties(cvkit_test_classicdet_mt PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin
-        BUILD_RPATH "${CVKIT_CLASSICDET_LIB_DIR}"
     )
     catch_discover_tests(cvkit_test_classicdet_mt)
 
@@ -173,19 +156,18 @@ if(CVKIT_CLASSICDET_HOST_ARCH AND EXISTS "${_cvkit_classicdet_header}" AND EXIST
         target_link_libraries(cvkit_test_classicdet_cuda
             PRIVATE
                 cvkit::media
-                cvkit_classicdet_cuda
+                cvkit::infer
                 Catch2::Catch2WithMain
-                CUDA::cudart
         )
         target_compile_definitions(cvkit_test_classicdet_cuda PRIVATE
-            CVKIT_CLASSICDET_LINKED_CUDA=1
-            CVKIT_CLASSICDET_LINKED_BACKEND=classicdet::Backend::Cuda
+            CVKIT_CLASSICDET_SESSION_CUDA=1
+            CVKIT_CLASSICDET_SESSION_BACKEND=cvkit::infer::BackgroundModelBackend::cuda
+            CVKIT_CLASSICDET_LIB_DIR="${CVKIT_CLASSICDET_LIB_DIR}"
             CVKIT_CLASSICDET_VIDEO="${CVKIT_CLASSICDET_VIDEO}"
         )
         target_compile_features(cvkit_test_classicdet_cuda PRIVATE cxx_std_17)
         set_target_properties(cvkit_test_classicdet_cuda PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin
-            BUILD_RPATH "${CVKIT_CLASSICDET_LIB_DIR}"
         )
         catch_discover_tests(cvkit_test_classicdet_cuda)
     endif()

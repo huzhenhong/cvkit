@@ -3,12 +3,14 @@
 #include "executor.h"
 #include "backends/backend_session.h"
 #include "graph/graph.h"
+#include "scheduler_runtime.h"
 #include "tasks/task_pipeline.h"
 #include "tile_runner.h"
 #include "utils/labels.h"
 
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -25,16 +27,17 @@ namespace cvkit::infer
             std::vector<GraphTraceInfo> last_trace{};
         };
 
-        ModelSpec                                spec_{};
-        std::shared_ptr<detail::IBackendSession> backend_{};
-        std::shared_ptr<detail::ITaskPipeline>   pipeline_{};
-        std::shared_ptr<detail::IExecutor>       executor_{detail::create_default_executor()};
-        std::shared_ptr<TraceState>              trace_state_{std::make_shared<TraceState>()};
-        std::vector<std::string>                 labels_{};
-        float                                    confidence_threshold_{0.25F};
-        float                                    iou_threshold_{0.45F};
-        TileOptions                              tile_options_{};
-        bool                                     loaded_{false};
+        ModelSpec                                 spec_{};
+        std::shared_ptr<detail::SchedulerRuntime> scheduler_{std::make_shared<detail::SchedulerRuntime>()};
+        std::shared_ptr<detail::IBackendSession>  backend_{};
+        std::shared_ptr<detail::ITaskPipeline>    pipeline_{};
+        std::shared_ptr<detail::IExecutor>        executor_{detail::create_default_executor()};
+        std::shared_ptr<TraceState>               trace_state_{std::make_shared<TraceState>()};
+        std::vector<std::string>                  labels_{};
+        float                                     confidence_threshold_{0.25F};
+        float                                     iou_threshold_{0.45F};
+        TileOptions                               tile_options_{};
+        bool                                      loaded_{false};
     };
 
     namespace
@@ -108,7 +111,8 @@ namespace cvkit::infer
                 impl.spec_,
                 impl.labels_,
                 impl.confidence_threshold_,
-                impl.iou_threshold_};
+                impl.iou_threshold_,
+                impl.scheduler_};
         }
 
         template<typename ImplT>
@@ -121,6 +125,21 @@ namespace cvkit::infer
         [[nodiscard]] bool has_runtime_state(const ImplT& impl)
         {
             return impl.loaded_ && impl.backend_ != nullptr && impl.pipeline_ != nullptr;
+        }
+
+        template<typename ImplT>
+        [[nodiscard]] std::optional<TaskInput> place_model_input(const ImplT& impl, const TaskInput& input)
+        {
+            if (impl.scheduler_ == nullptr)
+            {
+                return input;
+            }
+            const auto required = impl.scheduler_->required_image_memory(
+                impl.spec_.task,
+                impl.backend_ != nullptr ? impl.backend_->backend() : impl.spec_.backend,
+                impl.spec_.device,
+                input);
+            return impl.scheduler_->place_task_input(input, required);
         }
 
         template<typename SessionT>
@@ -215,6 +234,7 @@ namespace cvkit::infer
         impl_->backend_.reset();
         impl_->pipeline_.reset();
         impl_->labels_.clear();
+        impl_->scheduler_ = std::make_shared<detail::SchedulerRuntime>();
 
         auto normalized    = spec;
         normalized.backend = normalize_backend(spec.backend);
@@ -222,7 +242,7 @@ namespace cvkit::infer
         normalized.family  = normalize_family(normalized.task, spec.family);
         impl_->spec_       = normalized;
 
-        auto backend = detail::create_backend_session(normalized.backend);
+        auto backend = detail::wrap_scheduled_backend(detail::create_backend_session(normalized.backend), impl_->scheduler_);
         if (backend == nullptr || !backend->load(normalized) || !backend->ready())
         {
             return false;
@@ -234,7 +254,7 @@ namespace cvkit::infer
             return false;
         }
 
-        impl_->backend_  = std::shared_ptr<detail::IBackendSession>(std::move(backend));
+        impl_->backend_  = std::move(backend);
         impl_->pipeline_ = std::shared_ptr<detail::ITaskPipeline>(std::move(pipeline));
         impl_->loaded_   = true;
 
@@ -376,14 +396,20 @@ namespace cvkit::infer
             return {};
         }
 
-        const auto* tile_source = detail::find_tiled_source_frame(input);
+        auto placed_input = place_model_input(*impl_, input);
+        if (!placed_input.has_value())
+        {
+            return {};
+        }
+
+        const auto* tile_source = detail::find_tiled_source_frame(*placed_input);
         if (detail::should_run_tiled(impl_->spec_.task, impl_->tile_options_, tile_source))
         {
             auto result = detail::run_tiled_sync(
                 impl_->backend_,
                 impl_->pipeline_,
                 make_pipeline_context(*impl_),
-                input,
+                *placed_input,
                 impl_->tile_options_,
                 *tile_source);
             store_last_trace(impl_->trace_state_, std::move(result.trace));
@@ -392,7 +418,7 @@ namespace cvkit::infer
 
         auto           graph = make_pipeline_graph(*impl_);
         detail::Packet packet{};
-        packet.input = input;
+        packet.input = std::move(*placed_input);
         auto result  = graph.run_sync(std::move(packet));
         store_last_trace(impl_->trace_state_, result);
         return std::move(result.output);
@@ -405,29 +431,33 @@ namespace cvkit::infer
             return make_ready_future({});
         }
 
-        auto           backend      = impl_->backend_;
-        auto           pipeline     = impl_->pipeline_;
-        auto           copied_input = input;
-        auto           context      = make_pipeline_context(*impl_);
-        auto           trace_state  = impl_->trace_state_;
-        auto           tile_options = impl_->tile_options_;
-        const auto*    tile_source  = detail::find_tiled_source_frame(input);
+        auto placed_input = place_model_input(*impl_, input);
+        if (!placed_input.has_value())
+        {
+            return make_ready_future({});
+        }
+
+        auto        backend      = impl_->backend_;
+        auto        pipeline     = impl_->pipeline_;
+        auto        copied_input = std::move(*placed_input);
+        auto        context      = make_pipeline_context(*impl_);
+        auto        trace_state  = impl_->trace_state_;
+        auto        tile_options = impl_->tile_options_;
+        const auto* tile_source  = detail::find_tiled_source_frame(copied_input);
         if (detail::should_run_tiled(context.spec.task, tile_options, tile_source))
         {
-            auto source_frame = std::make_shared<cvkit::core::Frame>(*tile_source);
-            auto shared_input = std::make_shared<TaskInput>(std::move(copied_input));
+            auto source_frame   = std::make_shared<cvkit::core::Frame>(*tile_source);
+            auto shared_input   = std::make_shared<TaskInput>(std::move(copied_input));
             auto shared_context = std::make_shared<detail::PipelineContext>(std::move(context));
             clear_last_trace(trace_state);
             return impl_->executor_->submit(
-                [
-                    backend = std::move(backend),
-                    pipeline = std::move(pipeline),
-                    shared_input = std::move(shared_input),
-                    shared_context = std::move(shared_context),
-                    tile_options,
-                    trace_state,
-                    source_frame = std::move(source_frame)
-                ]()
+                [backend        = std::move(backend),
+                 pipeline       = std::move(pipeline),
+                 shared_input   = std::move(shared_input),
+                 shared_context = std::move(shared_context),
+                 tile_options,
+                 trace_state,
+                 source_frame = std::move(source_frame)]()
                 {
                     auto result = detail::run_tiled_sync(
                         backend,
@@ -441,7 +471,7 @@ namespace cvkit::infer
                 });
         }
 
-        auto           graph        = detail::create_pipeline_graph(std::move(backend), std::move(pipeline), std::move(context));
+        auto           graph = detail::create_pipeline_graph(std::move(backend), std::move(pipeline), std::move(context));
         detail::Packet packet{};
         packet.input = std::move(copied_input);
         clear_last_trace(trace_state);

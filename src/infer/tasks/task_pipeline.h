@@ -3,6 +3,7 @@
 #include "cvkit/infer/model.h"
 
 #include "../backends/backend_session.h"
+#include "../scheduler_runtime.h"
 
 #include <memory>
 #include <string_view>
@@ -13,10 +14,11 @@ namespace cvkit::infer::detail
 
     struct PipelineContext
     {
-        ModelSpec                spec{};
-        std::vector<std::string> labels{};
-        float                    confidence_threshold{0.25F};
-        float                    iou_threshold{0.45F};
+        ModelSpec                         spec{};
+        std::vector<std::string>          labels{};
+        float                             confidence_threshold{0.25F};
+        float                             iou_threshold{0.45F};
+        std::shared_ptr<SchedulerRuntime> scheduler{};
     };
 
     class ITaskPipeline

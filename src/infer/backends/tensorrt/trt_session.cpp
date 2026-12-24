@@ -1131,6 +1131,20 @@ namespace cvkit::infer::detail
 #endif
     }
 
+    void TrtSession::set_execution_queue(void* queue)
+    {
+#if defined(CVKIT_WITH_TENSORRT)
+        static_cast<void>(queue);
+#else
+        static_cast<void>(queue);
+#endif
+    }
+
+    MemoryDevice TrtSession::native_input_memory() const
+    {
+        return MemoryDevice::cuda;
+    }
+
     BackendFuture TrtSession::run_async(const RawTensorMap& inputs) const
     {
 #if defined(CVKIT_WITH_TENSORRT)

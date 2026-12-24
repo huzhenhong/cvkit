@@ -81,6 +81,14 @@ namespace cvkit::infer::detail
         {
             return make_ready_backend_future(run(inputs));
         }
+        virtual void set_execution_queue(void* queue)
+        {
+            static_cast<void>(queue);
+        }
+        virtual MemoryDevice native_input_memory() const
+        {
+            return MemoryDevice::host;
+        }
     };
 
     std::unique_ptr<IBackendSession> create_backend_session(Backend backend);

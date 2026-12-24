@@ -174,6 +174,15 @@ namespace cvkit::infer::detail
         return nullptr;
     }
 
+    MemoryDevice OrtSession::native_input_memory() const
+    {
+#if defined(CVKIT_WITH_ONNXRUNTIME)
+        return cuda_execution_enabled_ ? MemoryDevice::cuda : MemoryDevice::host;
+#else
+        return MemoryDevice::host;
+#endif
+    }
+
     RawTensorMap OrtSession::run(const RawTensorMap& inputs) const
     {
         RawTensorMap outputs{};

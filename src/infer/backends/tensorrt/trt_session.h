@@ -27,6 +27,8 @@ namespace cvkit::infer::detail
         RawTensorMap      run(const RawTensorMap& inputs) const override;
         bool              supports_async() const override;
         BackendFuture     run_async(const RawTensorMap& inputs) const override;
+        void              set_execution_queue(void* queue) override;
+        MemoryDevice      native_input_memory() const override;
 
       private:
         class Impl;

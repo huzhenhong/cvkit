@@ -22,6 +22,7 @@ namespace cvkit::infer::detail
         const TensorInfo* input_info(std::size_t index = 0) const override;
         const TensorInfo* output_info(std::size_t index = 0) const override;
         RawTensorMap      run(const RawTensorMap& inputs) const override;
+        MemoryDevice      native_input_memory() const override;
 
       private:
 #if defined(CVKIT_WITH_ONNXRUNTIME)

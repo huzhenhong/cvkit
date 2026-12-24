@@ -16,6 +16,7 @@ add_library(cvkit_infer
     model.cpp
     session.cpp
     registry.cpp
+    scheduler_runtime.cpp
     tile_runner.cpp
     backends/onnxruntime/ort_session.cpp
     backends/tensorrt/trt_session.cpp

@@ -32,6 +32,7 @@ class CvkitConan(ConanFile):
         "cmake/*",
         "include/*",
         "src/*",
+        "depends/*",
         "examples/*",
         "tests/*",
         "benchmark/*",

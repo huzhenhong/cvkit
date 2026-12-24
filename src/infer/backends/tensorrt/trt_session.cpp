@@ -127,11 +127,6 @@ namespace cvkit::infer::detail
                 return false;
             }
 
-            if (tensor.memory_device == MemoryDevice::host)
-            {
-                return tensor.has_valid_host_layout();
-            }
-
             if (tensor.memory_device == MemoryDevice::cuda)
             {
                 return tensor.has_valid_device_view();
@@ -321,24 +316,6 @@ namespace cvkit::infer::detail
         {
             return status == cudaSuccess;
         }
-
-        struct StreamGuard
-        {
-            cudaStream_t       stream{};
-
-            [[nodiscard]] bool create()
-            {
-                return cuda_ok(cudaStreamCreate(&stream));
-            }
-
-            ~StreamGuard()
-            {
-                if (stream != nullptr)
-                {
-                    cudaStreamDestroy(stream);
-                }
-            }
-        };
 
         class DeviceBuffers
         {
@@ -611,24 +588,11 @@ namespace cvkit::infer::detail
                     }
 
                     void* device_ptr = nullptr;
-                    if (input.memory_device == MemoryDevice::cuda)
+                    if (input.memory_device != MemoryDevice::cuda || !input.has_valid_device_view())
                     {
-                        device_ptr = const_cast<void*>(input.external_data);
+                        return false;
                     }
-                    else
-                    {
-                        const auto bytes = input.data.size() * sizeof(float);
-                        device_ptr       = device_buffers.allocate(bytes);
-                        if (device_ptr == nullptr)
-                        {
-                            return false;
-                        }
-
-                        if (!cuda_ok(cudaMemcpyAsync(device_ptr, input.data.data(), bytes, cudaMemcpyHostToDevice, stream)))
-                        {
-                            return false;
-                        }
-                    }
+                    device_ptr = const_cast<void*>(input.external_data);
 
                     if (!context.setTensorAddress(name, device_ptr))
                     {
@@ -696,29 +660,13 @@ namespace cvkit::infer::detail
                 output.name      = output_info.name;
                 output.shape     = shape;
                 output.data_type = output_info.data_type;
-                if (prefer_device_outputs)
-                {
-                    output.memory_device = MemoryDevice::cuda;
-                    output.storage       = StorageKind::owned;
-                    output.external_data = device_ptr;
-                    output.storage_bytes = count * sizeof(float);
-                    output.storage_owner = std::shared_ptr<void>(device_buffers_owner, const_cast<void*>(device_ptr));
-                }
-                else
-                {
-                    output.memory_device = MemoryDevice::host;
-                    output.data.resize(count);
-
-                    if (!cuda_ok(cudaMemcpyAsync(
-                            output.data.data(),
-                            device_ptr,
-                            count * sizeof(float),
-                            cudaMemcpyDeviceToHost,
-                            stream)))
-                    {
-                        return false;
-                    }
-                }
+                static_cast<void>(prefer_device_outputs);
+                static_cast<void>(stream);
+                output.memory_device = MemoryDevice::cuda;
+                output.storage       = StorageKind::owned;
+                output.external_data = device_ptr;
+                output.storage_bytes = count * sizeof(float);
+                output.storage_owner = std::shared_ptr<void>(device_buffers_owner, const_cast<void*>(device_ptr));
 
                 outputs.push_back(std::move(output));
             }
@@ -742,7 +690,7 @@ namespace cvkit::infer::detail
         std::unique_ptr<nvinfer1::IRuntime, TrtDestroy<nvinfer1::IRuntime>>                     runtime{};
         std::unique_ptr<nvinfer1::ICudaEngine, TrtDestroy<nvinfer1::ICudaEngine>>               engine{};
         std::unique_ptr<nvinfer1::IExecutionContext, TrtDestroy<nvinfer1::IExecutionContext>>   context{};
-        StreamGuard                                                                             execution_stream{};
+        void*                                                                                   execution_queue{nullptr};
         mutable std::mutex                                                                      execution_mutex{};
         ModelSpec                                                                               spec{};
 
@@ -774,7 +722,7 @@ namespace cvkit::infer::detail
         runtime.reset();
         engine.reset();
         context.reset();
-        execution_stream = StreamGuard{};
+        execution_queue = nullptr;
     }
 
     bool TrtSession::Impl::create_runtime()
@@ -967,11 +915,6 @@ namespace cvkit::infer::detail
             return false;
         }
 
-        if (!execution_stream.create())
-        {
-            return false;
-        }
-
         collect_engine_io(*engine, spec.tensorrt_prefer_device_outputs, input_infos, output_infos);
         return true;
     }
@@ -986,7 +929,8 @@ namespace cvkit::infer::detail
             return outputs;
         }
 
-        if (execution_stream.stream == nullptr)
+        auto* stream = static_cast<cudaStream_t>(execution_queue);
+        if (stream == nullptr)
         {
             return outputs;
         }
@@ -994,12 +938,12 @@ namespace cvkit::infer::detail
         const auto io_count       = engine->getNbIOTensors();
         auto       device_buffers = std::make_shared<DeviceBuffers>();
         device_buffers->reserve(static_cast<std::size_t>(io_count));
-        if (!bind_engine_tensors(*engine, *context, inputs, *device_buffers, execution_stream.stream))
+        if (!bind_engine_tensors(*engine, *context, inputs, *device_buffers, stream))
         {
             return {};
         }
 
-        if (!context->enqueueV3(execution_stream.stream))
+        if (!context->enqueueV3(stream))
         {
             return {};
         }
@@ -1009,13 +953,8 @@ namespace cvkit::infer::detail
                 output_infos,
                 device_buffers,
                 spec.tensorrt_prefer_device_outputs,
-                execution_stream.stream,
+                stream,
                 outputs))
-        {
-            return {};
-        }
-
-        if (!cuda_ok(cudaStreamSynchronize(execution_stream.stream)))
         {
             return {};
         }
@@ -1134,7 +1073,7 @@ namespace cvkit::infer::detail
     void TrtSession::set_execution_queue(void* queue)
     {
 #if defined(CVKIT_WITH_TENSORRT)
-        static_cast<void>(queue);
+        impl_->execution_queue = queue;
 #else
         static_cast<void>(queue);
 #endif

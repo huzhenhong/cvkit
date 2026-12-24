@@ -95,7 +95,8 @@ namespace cvkit::infer::detail
             for (std::size_t i = 0; i < session_->GetInputCount(); ++i)
             {
                 auto       name        = session_->GetInputNameAllocated(i, allocator);
-                const auto tensor_info = session_->GetInputTypeInfo(i).GetTensorTypeAndShapeInfo();
+                const auto type_info   = session_->GetInputTypeInfo(i);
+                const auto tensor_info = type_info.GetTensorTypeAndShapeInfo();
                 input_names_.emplace_back(name.get());
                 input_infos_.push_back(TensorInfo{
                     input_names_.back(),
@@ -107,7 +108,8 @@ namespace cvkit::infer::detail
             for (std::size_t i = 0; i < session_->GetOutputCount(); ++i)
             {
                 auto       name        = session_->GetOutputNameAllocated(i, allocator);
-                const auto tensor_info = session_->GetOutputTypeInfo(i).GetTensorTypeAndShapeInfo();
+                const auto type_info   = session_->GetOutputTypeInfo(i);
+                const auto tensor_info = type_info.GetTensorTypeAndShapeInfo();
                 output_names_.emplace_back(name.get());
                 output_infos_.push_back(TensorInfo{
                     output_names_.back(),

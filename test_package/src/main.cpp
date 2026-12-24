@@ -1,5 +1,9 @@
+#include "cvkit/core/capability.h"
+#include "cvkit/core/exec.h"
+#include "cvkit/core/transfer.h"
 #include "cvkit/core/types.h"
 #include "cvkit/image/ops.h"
+#include "cvkit/infer/capability.h"
 #include "cvkit/infer/debug.h"
 #include "cvkit/infer/model.h"
 #include "cvkit/infer/tasks/classification.h"
@@ -35,6 +39,17 @@ namespace
 
 int main()
 {
+    cvkit::core::ExecContext host_ctx{};
+    if (!require(host_ctx.valid()))
+    {
+        return 1;
+    }
+    if (!require(cvkit::core::required_transfer(cvkit::core::MemoryDevice::host, cvkit::core::MemoryDevice::cuda) ==
+                 cvkit::core::TransferKind::host_to_cuda))
+    {
+        return 1;
+    }
+
     cvkit::core::Frame frame{};
     frame.desc.width    = 4;
     frame.desc.height   = 4;

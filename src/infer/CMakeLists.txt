@@ -1,6 +1,7 @@
 include(GenerateExportHeader)
 
 add_library(cvkit_infer
+    capability.cpp
     executor.cpp
     graph/graph.cpp
     model.cpp

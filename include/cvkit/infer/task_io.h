@@ -27,18 +27,22 @@ namespace cvkit::infer
         external_view,
     };
 
+    // ImageValue 是调度层已经放置好的图像。
+    // host：像素在 frame.data；external_data 只用于 host 外部视图。
+    // cuda / npu：像素在 external_data，frame.data 为空，storage_owner 负责保活。
+    // 能力节点按 memory_device 读取，不得在节点内改变位置或隐式搬运。
     struct BK_INFER_EXPORT ImageValue
     {
-        cvkit::core::Frame frame{};
-        MemoryDevice       memory_device{MemoryDevice::host};
-        DeviceRef          device{};
-        StorageKind        storage{StorageKind::owned};
-        std::size_t        row_stride_bytes{0};
-        const void*        external_data{nullptr};
-        std::size_t        storage_bytes{0};
+        cvkit::core::Frame    frame{};
+        MemoryDevice          memory_device{MemoryDevice::host};
+        DeviceRef             device{};
+        StorageKind           storage{StorageKind::owned};
+        std::size_t           row_stride_bytes{0};
+        const void*           external_data{nullptr};
+        std::size_t           storage_bytes{0};
         std::shared_ptr<void> storage_owner{};
 
-        [[nodiscard]] bool is_host_accessible() const
+        [[nodiscard]] bool    is_host_accessible() const
         {
             return memory_device == MemoryDevice::host;
         }
@@ -127,41 +131,96 @@ namespace cvkit::infer
             const auto required = required_byte_size();
             return required > 0U && storage_bytes >= required;
         }
+
+        [[nodiscard]] bool is_placed() const
+        {
+            return is_host_accessible() ? has_valid_host_layout() : has_valid_device_view();
+        }
+
+        [[nodiscard]] const void* pixel_data() const
+        {
+            if (is_host_accessible())
+            {
+                if (!frame.data.empty())
+                {
+                    return frame.data.data();
+                }
+                return external_data;
+            }
+            return external_data;
+        }
     };
 
     inline ImageValue image_value_from_device_frame(const cvkit::core::DeviceFrame& frame)
     {
         ImageValue image{};
-        image.frame.desc = frame.desc;
-        image.frame.pts = frame.pts;
+        image.frame.desc   = frame.desc;
+        image.frame.pts    = frame.pts;
         image.frame.source = frame.source;
         switch (frame.memory_device)
         {
             case cvkit::core::MemoryDevice::cuda:
                 image.memory_device = MemoryDevice::cuda;
-                image.device = DeviceRef{DeviceKind::cuda, frame.device_index};
+                image.device        = DeviceRef{DeviceKind::cuda, frame.device_index};
                 break;
             case cvkit::core::MemoryDevice::npu:
                 image.memory_device = MemoryDevice::npu;
-                image.device = DeviceRef{DeviceKind::npu, frame.device_index};
+                image.device        = DeviceRef{DeviceKind::npu, frame.device_index};
                 break;
             case cvkit::core::MemoryDevice::host:
             default:
                 image.memory_device = MemoryDevice::host;
-                image.device = DeviceRef{DeviceKind::cpu, frame.device_index};
+                image.device        = DeviceRef{DeviceKind::cpu, frame.device_index};
                 break;
         }
-        image.storage = StorageKind::external_view;
+        image.storage          = StorageKind::external_view;
         image.row_stride_bytes = frame.stride_bytes;
-        image.external_data = reinterpret_cast<const void*>(frame.data);
-        image.storage_bytes = frame.bytes;
-        image.storage_owner = frame.owner;
+        image.external_data    = reinterpret_cast<const void*>(frame.data);
+        image.storage_bytes    = frame.bytes;
+        image.storage_owner    = frame.owner;
         return image;
     }
 
+    // MaskValue 与 ImageValue 共用同一套位置语义。
+    // 当前 DL 任务仍输出 host 掩码；cuda 掩码把像素放在 external_data，frame.data 为空。
     struct BK_INFER_EXPORT MaskValue
     {
-        cvkit::core::Frame frame{};
+        cvkit::core::Frame    frame{};
+        MemoryDevice          memory_device{MemoryDevice::host};
+        DeviceRef             device{};
+        StorageKind           storage{StorageKind::owned};
+        std::size_t           row_stride_bytes{0};
+        const void*           external_data{nullptr};
+        std::size_t           storage_bytes{0};
+        std::shared_ptr<void> storage_owner{};
+
+        [[nodiscard]] bool    is_host_accessible() const
+        {
+            return memory_device == MemoryDevice::host;
+        }
+
+        [[nodiscard]] bool is_placed() const
+        {
+            if (is_host_accessible())
+            {
+                return frame.desc.width > 0 && frame.desc.height > 0 && !frame.data.empty();
+            }
+            return frame.desc.width > 0 && frame.desc.height > 0 && external_data != nullptr &&
+                   storage_bytes >= static_cast<std::size_t>(frame.desc.width) * static_cast<std::size_t>(frame.desc.height);
+        }
+
+        [[nodiscard]] const void* pixel_data() const
+        {
+            if (is_host_accessible())
+            {
+                if (!frame.data.empty())
+                {
+                    return frame.data.data();
+                }
+                return external_data;
+            }
+            return external_data;
+        }
     };
 
     struct BK_INFER_EXPORT ClassificationValue

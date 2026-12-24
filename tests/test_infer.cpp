@@ -10,6 +10,7 @@
 #include "../src/infer/tasks/pose/pose_pipeline.h"
 #include "../src/infer/tasks/promptable_segmentation/promptable_preprocess_cuda.h"
 #include "../src/infer/tasks/segmentation/segmentation_pipeline.h"
+#include "cvkit/infer/capability.h"
 #include "cvkit/infer/debug.h"
 #include "cvkit/infer/model.h"
 #include "cvkit/infer/tensor_io.h"
@@ -794,6 +795,17 @@ TEST_CASE("task input and output support richer infer value types")
     CHECK(image->effective_row_stride_bytes() == 12);
     CHECK(image->is_packed());
     CHECK(image->has_valid_host_layout());
+    CHECK(image->is_placed());
+    CHECK(image->pixel_data() == image->frame.data.data());
+    CHECK(cvkit::infer::image_placed_for(*image, cvkit::core::MemoryDevice::host));
+    CHECK_FALSE(cvkit::infer::image_placed_for(*image, cvkit::core::MemoryDevice::cuda));
+
+    cvkit::infer::MaskValue host_mask{};
+    host_mask.frame               = image_frame;
+    host_mask.frame.desc.channels = 1;
+    host_mask.frame.data.assign(static_cast<std::size_t>(4 * 3), static_cast<std::uint8_t>(255));
+    CHECK(host_mask.is_placed());
+    CHECK(host_mask.pixel_data() == host_mask.frame.data.data());
 
     auto padded_image             = *image;
     padded_image.row_stride_bytes = 16;
@@ -828,8 +840,12 @@ TEST_CASE("task input and output support richer infer value types")
     cuda_nv12.storage_bytes            = nv12_image.required_byte_size();
     cuda_nv12.frame.data.clear();
     CHECK(cuda_nv12.has_valid_device_view());
+    CHECK(cuda_nv12.is_placed());
+    CHECK(cuda_nv12.pixel_data() == cuda_nv12.external_data);
+    CHECK(cvkit::infer::image_placed_for(cuda_nv12, cvkit::core::MemoryDevice::cuda));
     cuda_nv12.storage_bytes = 8U * 4U;
     CHECK_FALSE(cuda_nv12.has_valid_device_view());
+    CHECK_FALSE(cuda_nv12.is_placed());
 
     REQUIRE(boxes->boxes.size() == 1);
     REQUIRE(keypoints->points.size() == 1);

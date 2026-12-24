@@ -23,7 +23,7 @@ Related style guidance:
 
 It reflects the repository's current implementation state. Planned directions are called out explicitly and should not be read as already implemented behavior.
 
-The public scheduler contract lives in `docs/CONTRACT.md`. Wiring `classicdet` into the graph, moving H2D / D2H into the scheduler, and replacing implicit task copies are later steps.
+The public scheduler contract lives in `docs/CONTRACT.md`. `classicdet` is available as a `background_model` capability session. DL task pipelines still own their current stream and fallback copies.
 
 ## Goals
 

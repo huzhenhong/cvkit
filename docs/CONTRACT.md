@@ -1,6 +1,6 @@
 # Scheduler Contract
 
-This document pins the public scheduling contract for `cvkit`. It is the source of truth for buffer placement, execution context, capability nodes, and explicit transfer. Implementation of `classicdet` as a graph node comes after this contract.
+This document pins the public scheduling contract for `cvkit`. It is the source of truth for buffer placement, execution context, capability nodes, and explicit transfer.
 
 Related documents:
 
@@ -86,13 +86,20 @@ The mapping into `cvkit` is:
 | `Reset` / `Update` | `ICapability::reset` / `run` |
 | `Foreground()` | `mask` output |
 
-`cvkit` will own the adapter, stream, wait, and any H2D / D2H. `classicdet` keeps its own public types.
+`cvkit` owns the adapter, stream, wait, and any H2D / D2H. `classicdet` keeps its own public types.
+
+Public entry points:
+
+- `create_background_model_capability(...)`
+- `create_background_model_session(...)`
+- `CapabilitySession::reset(...)` / `run(...)`
+
+The session graph exposes one node, `background_model`. Host frames enter as `ImageValue`. If the node native memory is CUDA, the session copies H2D, submits on its stream, waits, and copies the mask back to host when `host_output` is true.
 
 ## Current Implementation Gap
 
-This contract is now public. The running infer path still has known gaps, which later steps will close:
+The background-model path now follows this contract. The running DL infer path still has known gaps, which later steps will close:
 
-- `classicdet` is not yet an `ICapability` graph node
 - TensorRT sessions still create their own stream
 - some CUDA preprocess fallbacks still copy D2H inside the task
 - `cvkit::image::resize` still uses OpenCV

@@ -27,6 +27,7 @@ Implemented execution/runtime pieces:
 - task schemas for all first-stage task families
 - public `TaskInput` / `TaskOutput` value contract
 - public scheduler contract for placed images, `ExecContext`, capability nodes, and explicit transfer
+- `classicdet` background-model capability session with one graph node and scheduler-owned H2D / D2H
 - tensor file I/O for EfficientSAM encoder/decoder exchange
 - model-level tiled inference through `TileOptions`
 - package-mode public API smoke coverage through `test_package`

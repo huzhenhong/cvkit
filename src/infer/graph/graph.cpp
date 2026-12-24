@@ -171,8 +171,11 @@ namespace cvkit::infer::detail
         class DetectionInferNode final : public INode
         {
           public:
-            explicit DetectionInferNode(std::shared_ptr<IBackendSession> backend)
+            DetectionInferNode(
+                std::shared_ptr<IBackendSession> backend,
+                PipelineContext                  context)
                 : backend_(std::move(backend))
+                , context_(std::move(context))
             {
             }
 
@@ -213,7 +216,7 @@ namespace cvkit::infer::detail
                 }
 
                 BackendFuture backend_future{};
-                if (!prepare_detection_inference_async(*backend_, packet.input, packet, backend_future))
+                if (!prepare_detection_inference_async(*backend_, packet.input, context_, packet, backend_future))
                 {
                     return make_ready_packet_future(std::move(packet));
                 }
@@ -231,7 +234,7 @@ namespace cvkit::infer::detail
 
             [[nodiscard]] Packet process(Packet packet) const override
             {
-                if (!prepare_detection_inference(*backend_, packet.input, packet))
+                if (!prepare_detection_inference(*backend_, packet.input, context_, packet))
                 {
                     return packet;
                 }
@@ -240,6 +243,7 @@ namespace cvkit::infer::detail
 
           private:
             std::shared_ptr<IBackendSession> backend_{};
+            PipelineContext                  context_{};
         };
 
         class DetectionPostprocessNode final : public INode
@@ -682,7 +686,7 @@ namespace cvkit::infer::detail
         TaskGraph graph{};
         if (pipeline != nullptr && pipeline->task() == TaskKind::detection)
         {
-            graph.add_node(std::make_shared<DetectionInferNode>(backend));
+            graph.add_node(std::make_shared<DetectionInferNode>(backend, context));
             graph.add_node(std::make_shared<DetectionPostprocessNode>(std::move(context)));
             return graph;
         }

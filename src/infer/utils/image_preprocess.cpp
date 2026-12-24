@@ -1,6 +1,5 @@
 #include "image_preprocess.h"
 
-#include "image_value_utils.h"
 #include "opencv_utils.h"
 
 #include <opencv2/core.hpp>
@@ -16,7 +15,11 @@ namespace cvkit::infer::detail
     {
         if (const auto* image = input.find<cvkit::infer::ImageValue>("image"); image != nullptr)
         {
-            return materialize_host_frame(*image);
+            if (!image->has_valid_host_layout())
+            {
+                return std::nullopt;
+            }
+            return image->frame;
         }
         if (const auto* frame = input.find<cvkit::core::Frame>("image"); frame != nullptr)
         {

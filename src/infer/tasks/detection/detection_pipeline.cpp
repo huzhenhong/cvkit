@@ -10,10 +10,6 @@
 
 #include <optional>
 
-#if defined(CVKIT_WITH_CUDA_RUNTIME)
-    #include <cuda_runtime_api.h>
-#endif
-
 namespace cvkit::infer::detail
 {
 
@@ -26,7 +22,9 @@ namespace cvkit::infer::detail
             RawTensorMap    inputs{};
         };
 
-        [[nodiscard]] std::optional<RawTensorMap> materialize_host_outputs(const RawTensorMap& outputs)
+        [[nodiscard]] std::optional<RawTensorMap> materialize_host_outputs(
+            const RawTensorMap&    outputs,
+            const PipelineContext& context)
         {
             RawTensorMap host_outputs;
             host_outputs.reserve(outputs.size());
@@ -38,34 +36,16 @@ namespace cvkit::infer::detail
                     host_outputs.push_back(output);
                     continue;
                 }
-
-                if (output.memory_device != MemoryDevice::cuda || output.data_type != TensorDataType::float32 || !output.has_valid_device_view())
+                if (context.scheduler == nullptr)
                 {
                     return std::nullopt;
                 }
-
-#if !defined(CVKIT_WITH_CUDA_RUNTIME)
-                return std::nullopt;
-#else
-                RawTensor host_output{};
-                host_output.name          = output.name;
-                host_output.shape         = output.shape;
-                host_output.data_type     = output.data_type;
-                host_output.memory_device = MemoryDevice::host;
-                host_output.storage       = StorageKind::owned;
-                host_output.data.resize(output.element_count());
-
-                if (cudaMemcpy(
-                        host_output.data.data(),
-                        output.external_data,
-                        output.packed_byte_size(),
-                        cudaMemcpyDeviceToHost) != cudaSuccess)
+                auto host_output = context.scheduler->place_tensor(output, MemoryDevice::host);
+                if (!host_output.has_value())
                 {
                     return std::nullopt;
                 }
-
-                host_outputs.push_back(std::move(host_output));
-#endif
+                host_outputs.push_back(std::move(*host_output));
             }
 
             return host_outputs;
@@ -74,6 +54,7 @@ namespace cvkit::infer::detail
         [[nodiscard]] std::optional<DetectionInferenceRequest> build_detection_request(
             const IBackendSession& backend,
             const TaskInput&       input,
+            const PipelineContext& context,
             std::string*           error_message = nullptr)
         {
             const auto source = select_yolo_preprocess_source(input);
@@ -123,9 +104,9 @@ namespace cvkit::infer::detail
             {
                 resolved_shape = resolve_input_shape(backend_shape, *layout_frame);
             }
-            const bool prefer_device_tensor_output =
-                source.path == YoloPreprocessPath::cuda_device && backend.backend() == Backend::tensorrt;
-            auto preprocess = preprocess_yolo(input, resolved_shape, prefer_device_tensor_output);
+            const bool prefer_device_tensor_output = source.path == YoloPreprocessPath::cuda_device;
+            void*      queue                       = context.scheduler != nullptr ? context.scheduler->queue() : nullptr;
+            auto       preprocess                  = preprocess_yolo(input, resolved_shape, prefer_device_tensor_output, queue);
             if (!preprocess.ok())
             {
                 if (error_message != nullptr)
@@ -146,10 +127,11 @@ namespace cvkit::infer::detail
     bool prepare_detection_inference(
         const IBackendSession& backend,
         const TaskInput&       input,
+        const PipelineContext& context,
         Packet&                packet)
     {
         std::string error_message{};
-        auto        request = build_detection_request(backend, input, &error_message);
+        auto        request = build_detection_request(backend, input, context, &error_message);
         if (!request.has_value())
         {
             if (!error_message.empty())
@@ -167,11 +149,12 @@ namespace cvkit::infer::detail
     bool prepare_detection_inference_async(
         const IBackendSession& backend,
         const TaskInput&       input,
+        const PipelineContext& context,
         Packet&                packet,
         BackendFuture&         future)
     {
         std::string error_message{};
-        auto        request = build_detection_request(backend, input, &error_message);
+        auto        request = build_detection_request(backend, input, context, &error_message);
         if (!request.has_value())
         {
             if (!error_message.empty())
@@ -198,7 +181,7 @@ namespace cvkit::infer::detail
             return {};
         }
 
-        auto host_outputs = materialize_host_outputs(*outputs);
+        auto host_outputs = materialize_host_outputs(*outputs, context);
         if (!host_outputs.has_value())
         {
             return {};
@@ -231,7 +214,7 @@ namespace cvkit::infer::detail
         Packet packet{};
         packet.input = input;
 
-        if (!prepare_detection_inference(backend, input, packet))
+        if (!prepare_detection_inference(backend, input, context, packet))
         {
             return {};
         }

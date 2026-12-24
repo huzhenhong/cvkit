@@ -9,11 +9,13 @@ namespace cvkit::infer::detail
     [[nodiscard]] bool prepare_detection_inference(
         const IBackendSession& backend,
         const TaskInput&       input,
+        const PipelineContext& context,
         Packet&                packet);
 
     [[nodiscard]] bool prepare_detection_inference_async(
         const IBackendSession& backend,
         const TaskInput&       input,
+        const PipelineContext& context,
         Packet&                packet,
         BackendFuture&         future);
 

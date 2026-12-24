@@ -3,10 +3,8 @@
 #include "cvkit/infer/tasks/promptable_segmentation.h"
 
 #include "../../backends/backend_session.h"
-#include "../../utils/image_value_utils.h"
 #include "../../utils/opencv_utils.h"
 #include "../../utils/task_input_utils.h"
-#include "../../utils/tensor_value_utils.h"
 #include "promptable_preprocess_cuda.h"
 
 #include <opencv2/core.hpp>
@@ -275,7 +273,8 @@ namespace cvkit::infer::detail
                 auto        cuda_input = preprocess_promptable_encoder_cuda(
                     *image,
                     true,
-                    &preprocess_error);
+                    &preprocess_error,
+                    context.scheduler != nullptr ? context.scheduler->queue() : nullptr);
                 if (!cuda_input.has_value())
                 {
                     if (!preprocess_error.empty())
@@ -312,6 +311,7 @@ namespace cvkit::infer::detail
         [[nodiscard]] bool resolve_decoder_embedding(
             PromptableFamily         family,
             const TaskInput&         input,
+            const PipelineContext&   context,
             std::optional<RawTensor> encoder_embedding,
             RawTensor&               embedding_input,
             std::string*             error_message = nullptr)
@@ -323,21 +323,36 @@ namespace cvkit::infer::detail
                 {
                     return false;
                 }
-                auto host_embedding = materialize_host_tensor(*embeddings, error_message);
-                if (!host_embedding.has_value())
+                if (embeddings->has_valid_host_layout())
                 {
+                    embedding_input = *embeddings;
+                }
+                else if (context.scheduler != nullptr)
+                {
+                    auto host_embedding = context.scheduler->place_tensor(*embeddings, MemoryDevice::host, error_message);
+                    if (!host_embedding.has_value())
+                    {
+                        return false;
+                    }
+                    embedding_input = std::move(*host_embedding);
+                }
+                else
+                {
+                    if (error_message != nullptr)
+                    {
+                        *error_message = "cuda embeddings require a scheduler transfer";
+                    }
                     return false;
                 }
-                embedding_input = std::move(*host_embedding);
             }
             else if (encoder_embedding.has_value())
             {
                 embedding_input = std::move(*encoder_embedding);
             }
-            return !embedding_input.data.empty() && !embedding_input.shape.empty();
+            return embedding_input.has_valid_host_layout() && !embedding_input.shape.empty();
         }
 
-        [[nodiscard]] std::unique_ptr<IBackendSession> create_decoder_session(
+        [[nodiscard]] std::shared_ptr<IBackendSession> create_decoder_session(
             PromptableFamily       family,
             const PipelineContext& context)
         {
@@ -352,11 +367,12 @@ namespace cvkit::infer::detail
             {
                 decoder_spec.model_path = context.spec.aux_model_path;
             }
-            if (!decoder->load(decoder_spec) || !decoder->ready())
+            auto scheduled = wrap_scheduled_backend(std::move(decoder), context.scheduler);
+            if (scheduled == nullptr || !scheduled->load(decoder_spec) || !scheduled->ready())
             {
                 return nullptr;
             }
-            return decoder;
+            return scheduled;
         }
 
         [[nodiscard]] RawTensorMap run_decoder_model(
@@ -454,14 +470,17 @@ namespace cvkit::infer::detail
             const auto*                       image = input.find<cvkit::infer::ImageValue>("image");
             if (image != nullptr)
             {
-                std::string image_error{};
-                prompt_frame = materialize_host_frame(*image, &image_error);
-                if (!prompt_frame.has_value())
+                if (image->has_valid_host_layout())
                 {
-                    if (!image_error.empty())
-                    {
-                        packet.put("promptable.error", std::move(image_error));
-                    }
+                    prompt_frame = image->frame;
+                }
+                else if (image->is_placed())
+                {
+                    prompt_frame = image->frame;
+                }
+                else
+                {
+                    packet.put("promptable.error", std::string{"promptable image input is not placed"});
                     return false;
                 }
             }
@@ -495,6 +514,7 @@ namespace cvkit::infer::detail
             if (!resolve_decoder_embedding(
                     family,
                     input,
+                    context,
                     std::move(encoder_embedding),
                     embedding_input,
                     &embedding_error))

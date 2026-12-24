@@ -46,6 +46,9 @@ install(
 )
 install(FILES
     ${PROJECT_SOURCE_DIR}/include/cvkit/core/types.h
+    ${PROJECT_SOURCE_DIR}/include/cvkit/core/exec.h
+    ${PROJECT_SOURCE_DIR}/include/cvkit/core/transfer.h
+    ${PROJECT_SOURCE_DIR}/include/cvkit/core/capability.h
     ${CMAKE_CURRENT_BINARY_DIR}/generated/cvkit/core/core_export.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/cvkit/core
 )

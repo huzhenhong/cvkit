@@ -1817,6 +1817,7 @@ TEST_CASE("model run_sync accepts cuda image input for yolo detection")
     frame.desc.channels = image.channels();
     frame.desc.format   = cvkit::core::PixelFormat::bgr8;
     frame.source        = image_path.string();
+    frame.data.assign(image.data, image.data + image.total() * image.elemSize());
 
     cvkit::infer::ImageValue cuda_image{};
     cuda_image.frame            = frame;

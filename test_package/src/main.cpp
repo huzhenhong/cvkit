@@ -3,6 +3,7 @@
 #include "cvkit/core/transfer.h"
 #include "cvkit/core/types.h"
 #include "cvkit/image/ops.h"
+#include "cvkit/infer/background_model.h"
 #include "cvkit/infer/capability.h"
 #include "cvkit/infer/debug.h"
 #include "cvkit/infer/model.h"

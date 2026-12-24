@@ -1,7 +1,16 @@
 include(GenerateExportHeader)
 
+set(CVKIT_CLASSICDET_ROOT "${CMAKE_SOURCE_DIR}/../classicdet" CACHE PATH "classicdet source root for background-model capability")
+set(_cvkit_classicdet_header "${CVKIT_CLASSICDET_ROOT}/include/api/classicdet.h")
+set(CVKIT_WITH_CLASSICDET OFF)
+if(EXISTS "${_cvkit_classicdet_header}")
+    set(CVKIT_WITH_CLASSICDET ON)
+endif()
+
 add_library(cvkit_infer
     capability.cpp
+    capability_session.cpp
+    classicdet_capability.cpp
     executor.cpp
     graph/graph.cpp
     model.cpp
@@ -60,6 +69,15 @@ target_link_libraries(cvkit_infer
 )
 
 target_compile_features(cvkit_infer PUBLIC cxx_std_17)
+target_link_libraries(cvkit_infer PRIVATE ${CMAKE_DL_LIBS})
+
+if(CVKIT_WITH_CLASSICDET)
+    target_compile_definitions(cvkit_infer PRIVATE CVKIT_WITH_CLASSICDET=1)
+    target_include_directories(cvkit_infer PRIVATE "${CVKIT_CLASSICDET_ROOT}/include")
+    message(STATUS "classicdet capability: ${CVKIT_CLASSICDET_ROOT}")
+else()
+    message(STATUS "classicdet capability skipped: missing ${_cvkit_classicdet_header}")
+endif()
 
 if(CVKIT_ENABLE_ONNXRUNTIME)
     target_compile_definitions(cvkit_infer PRIVATE CVKIT_WITH_ONNXRUNTIME=1)

@@ -30,6 +30,7 @@ app
 
 - `cvkit::core`
   - 视觉侧共享类型与稳定基础定义
+  - 调度契约：`ExecContext`、能力描述、显式搬运规则，详见 `docs/CONTRACT.md`
 - `cvkit::media`
   - 媒体后端选择、帧输入/输出、视频元数据与运行时能力探测
 - `cvkit::image`

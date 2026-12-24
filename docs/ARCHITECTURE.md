@@ -23,6 +23,8 @@ Related style guidance:
 
 It reflects the repository's current implementation state. Planned directions are called out explicitly and should not be read as already implemented behavior.
 
+The public scheduler contract lives in `docs/CONTRACT.md`. Wiring `classicdet` into the graph, moving H2D / D2H into the scheduler, and replacing implicit task copies are later steps.
+
 ## Goals
 
 The current architecture is designed to support:
@@ -44,6 +46,7 @@ Current major components:
 
 - `cvkit::core`
   - vision-side base types such as `Frame`, `ImageDesc`, `Detection`, and `BBox`
+  - scheduler contract types: `ExecContext`, `CapabilityDesc`, and explicit `TransferKind`
 - `cvkit::media`
   - frame input and media backend selection
 - `cvkit::image`
@@ -602,7 +605,7 @@ Key value types currently include:
 
 ### ImageValue
 
-`ImageValue` is the current device-aware image carrier.
+`ImageValue` is the current device-aware image carrier. It is also the placed-image type in the scheduler contract: host pixels live in `frame.data`, device pixels live in `external_data`, and a capability node must not change that location.
 
 It currently holds:
 
@@ -624,6 +627,8 @@ Current helper semantics:
 - `has_valid_host_layout()`
 - `required_byte_size()`
 - `has_valid_device_view()`
+- `is_placed()`
+- `pixel_data()`
 
 Layout contract:
 

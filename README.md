@@ -30,6 +30,7 @@ Current focus:
 
 - `cvkit::core`
   - vision-side shared types and stable utility definitions
+  - scheduler contract types for `ExecContext`, capability description, and explicit transfer; see `docs/CONTRACT.md`
 - `cvkit::media`
   - media backend selection, frame input/output, video metadata, and runtime capability probing
 - `cvkit::image`

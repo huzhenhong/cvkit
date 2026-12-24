@@ -26,6 +26,7 @@ Implemented execution/runtime pieces:
 - graph metadata and graph trace export
 - task schemas for all first-stage task families
 - public `TaskInput` / `TaskOutput` value contract
+- public scheduler contract for placed images, `ExecContext`, capability nodes, and explicit transfer
 - tensor file I/O for EfficientSAM encoder/decoder exchange
 - model-level tiled inference through `TileOptions`
 - package-mode public API smoke coverage through `test_package`

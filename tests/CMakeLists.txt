@@ -65,6 +65,10 @@ target_link_libraries(cvkit_test_infer
         Catch2::Catch2WithMain
 )
 
+if(CVKIT_ENABLE_ONNXRUNTIME)
+    target_compile_definitions(cvkit_test_infer PRIVATE CVKIT_WITH_ONNXRUNTIME=1)
+endif()
+
 if(TARGET CUDA::cudart)
     target_compile_definitions(cvkit_test_infer PRIVATE CVKIT_WITH_CUDA_RUNTIME=1)
     target_link_libraries(cvkit_test_infer PRIVATE CUDA::cudart)

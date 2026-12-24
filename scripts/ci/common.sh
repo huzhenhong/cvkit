@@ -87,6 +87,7 @@ cmake_configure_release() {
         -DCVKIT_ENABLE_FFMPEG=OFF
         -DCVKIT_ENABLE_OPENVINO=OFF
         -DCVKIT_ENABLE_TENSORRT=OFF
+        -DCVKIT_ENABLE_IMGKIT="${CVKIT_ENABLE_IMGKIT:-ON}"
         -DCVKIT_ENABLE_GSTREAMER_CUDA="${CVKIT_ENABLE_GSTREAMER_CUDA:-OFF}"
         -DCVKIT_CUDART_LIBRARY="${CVKIT_CUDART_LIBRARY:-/usr/local/cuda-13.0/targets/x86_64-linux/lib/libcudart.so}"
     )

@@ -24,6 +24,7 @@ option(CVKIT_ENABLE_FFMPEG "Enable FFmpeg media backend" OFF)
 option(CVKIT_ENABLE_ONNXRUNTIME "Enable ONNX Runtime inference backend" ON)
 option(CVKIT_ENABLE_OPENVINO "Enable OpenVINO inference backend" OFF)
 option(CVKIT_ENABLE_TENSORRT "Enable TensorRT inference backend" OFF)
+option(CVKIT_ENABLE_IMGKIT "Use imgkit for cvkit::image linear resize" ON)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

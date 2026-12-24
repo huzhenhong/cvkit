@@ -34,7 +34,7 @@ Current focus:
 - `cvkit::media`
   - media backend selection, frame input/output, video metadata, and runtime capability probing
 - `cvkit::image`
-  - image operations used by the inference path
+  - image operations used by the inference path; linear `resize` uses `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`, otherwise OpenCV
 - `cvkit::infer`
   - multi-backend inference, task graph execution, and task-oriented pipelines
 
@@ -87,6 +87,7 @@ Media/inference backend options:
 - `CVKIT_ENABLE_ONNXRUNTIME`
 - `CVKIT_ENABLE_OPENVINO`
 - `CVKIT_ENABLE_TENSORRT`
+- `CVKIT_ENABLE_IMGKIT`
 
 Optional dependency path hints:
 

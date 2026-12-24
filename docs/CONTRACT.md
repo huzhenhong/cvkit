@@ -102,4 +102,4 @@ The background-model path now follows this contract. The running DL infer path s
 
 - TensorRT sessions still create their own stream
 - some CUDA preprocess fallbacks still copy D2H inside the task
-- `cvkit::image::resize` still uses OpenCV
+- infer host uint8 `INTER_LINEAR` resize calls `cvkit::image::resize`; that operator uses `imgkit` when `CVKIT_WITH_IMGKIT` is defined, otherwise OpenCV. Class-mask `INTER_NEAREST` and float32 logits resize still use OpenCV

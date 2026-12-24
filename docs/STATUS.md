@@ -28,6 +28,7 @@ Implemented execution/runtime pieces:
 - public `TaskInput` / `TaskOutput` value contract
 - public scheduler contract for placed images, `ExecContext`, capability nodes, and explicit transfer
 - `classicdet` background-model capability session with one graph node and scheduler-owned H2D / D2H
+- `cvkit::image::resize` and infer host uint8 linear resize use vendored `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`; `CVKIT_ENABLE_IMGKIT=OFF` selects OpenCV
 - tensor file I/O for EfficientSAM encoder/decoder exchange
 - model-level tiled inference through `TileOptions`
 - package-mode public API smoke coverage through `test_package`

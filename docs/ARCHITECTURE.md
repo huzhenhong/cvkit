@@ -50,7 +50,7 @@ Current major components:
 - `cvkit::media`
   - frame input and media backend selection
 - `cvkit::image`
-  - image operations shared by inference paths
+  - image operations shared by inference paths; linear `resize` uses vendored `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`, otherwise OpenCV
 - `cvkit::infer`
   - backend sessions, task graph, task pipelines, async execution, and debug/export helpers
 

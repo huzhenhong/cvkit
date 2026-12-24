@@ -34,7 +34,7 @@ app
 - `cvkit::media`
   - 媒体后端选择、帧输入/输出、视频元数据与运行时能力探测
 - `cvkit::image`
-  - 推理流程所需的图像处理
+  - 推理流程所需的图像处理；`CVKIT_ENABLE_IMGKIT=ON` 时线性 `resize` 走 `imgkit`，关闭后走 OpenCV
 - `cvkit::infer`
   - 多后端推理、任务图执行与任务导向 pipeline
 
@@ -87,6 +87,7 @@ app
 - `CVKIT_ENABLE_ONNXRUNTIME`
 - `CVKIT_ENABLE_OPENVINO`
 - `CVKIT_ENABLE_TENSORRT`
+- `CVKIT_ENABLE_IMGKIT`
 
 可选依赖路径提示：
 

@@ -23,7 +23,7 @@ Related style guidance:
 
 It reflects the repository's current implementation state. Planned directions are called out explicitly and should not be read as already implemented behavior.
 
-The public scheduler contract lives in `docs/CONTRACT.md`. `classicdet` is available as a `background_model` capability session. DL task pipelines still own their current stream and fallback copies.
+The public scheduler contract lives in `docs/CONTRACT.md`. `classicdet` is available as a `background_model` capability session. DL `Model` owns stream, wait, and explicit H2D / D2H; task pipelines and TensorRT sessions compute on already-placed buffers.
 
 ## Goals
 
@@ -305,9 +305,11 @@ The current execution contract is intentionally narrow:
 - backend input tensors must be:
   - `float32`
   - layout-valid
-- current generic path expects host-accessible tensors
-- current TensorRT path additionally supports CUDA-resident external-view float32 tensors for direct input binding
-- current TensorRT path can also prefer CUDA-resident raw outputs, while task-level postprocess remains free to materialize host copies if needed
+- `Model` places backend inputs onto `native_input_memory()` before `run()`
+- ONNX Runtime host sessions consume host tensors; CUDA execution-provider sessions consume CUDA tensors
+- TensorRT sessions consume CUDA tensors, enqueue on the scheduler stream, and produce CUDA tensors
+- `ScheduledBackendSession` waits and copies CUDA outputs to host for the current host postprocess path
+- `tensorrt_prefer_device_outputs` still advertises CUDA output metadata; public task outputs remain host after the scheduler D2H
 - backend output export currently supports:
   - `float32` only
 
@@ -423,8 +425,9 @@ Detection preprocess is now device-aware at the dispatch layer:
   - uses the existing CPU preprocess path
 - CUDA-backed `ImageValue`
   - is recognized as a distinct preprocess source
-  - currently runs either a device-side kernel or a device-to-host-copy fallback, depending on build capability
-  - on the TensorRT path, the device-side kernel can now feed a CUDA-resident float32 tensor directly into backend execution
+  - runs the device-side kernel on the scheduler stream and emits a CUDA-resident float32 tensor
+  - when the CUDA kernel is unavailable, `Model` places the image on host and the CPU preprocess path runs
+  - TensorRT consumes that CUDA tensor directly; host ORT receives it after the scheduler D2H
 
 ### Promptable Segmentation
 
@@ -642,9 +645,9 @@ Current implementation status:
 - examples and task pipelines use host-owned image values
 - `StorageKind::external_view` now has a real first-stage use:
   - detection can consume external CUDA image views through `external_data`
-- current detection CUDA path has two execution modes:
+- current detection CUDA path:
   - device-side YOLO preprocess kernel when CUDA language is enabled
-  - fallback device-to-host copy followed by existing CPU preprocess when only `cudart` is available
+  - scheduler-owned D2H plus CPU preprocess when the CUDA kernel is unavailable
 - true zero-copy end-to-end image handling is still not implemented
 
 ### TensorValue
@@ -676,9 +679,9 @@ Current implementation status:
 - non-float32 metadata is supported
 - non-float32 execution is not yet supported
 - `external_view` remains a forward-looking contract for tensors
-- promptable segmentation already uses this contract to accept CUDA-resident decoder embeddings and materialize them back to host when needed
-- promptable segmentation encoder and combined paths now also accept CUDA-resident `ImageValue` inputs and materialize them back to host before the current ONNX Runtime encoder path
-- when an ONNX Runtime session is explicitly loaded for CUDA execution, promptable decoder embeddings can now also enter ORT through a CUDA-resident tensor input path; image inputs for the encoder path remain host-materialized today
+- promptable segmentation accepts CUDA-resident decoder embeddings; the scheduler places them onto the decoder backend native memory
+- promptable segmentation encoder and combined paths accept CUDA-resident `ImageValue` inputs; CUDA encoder preprocess launches on the scheduler stream when the ONNX Runtime session is loaded for CUDA execution
+- host ONNX Runtime encoder sessions receive a scheduler D2H of that CUDA image before CPU preprocess
 
 ### StorageKind
 
@@ -829,7 +832,7 @@ Current important constraints:
 - host execution remains the dominant real path
 - backend tensor execution still only accepts/export `float32` in practice
 - no production-grade zero-copy or external-view memory contract exists yet
-- GPU preprocess is currently detection-only and still partly fallback-based
+- GPU preprocess currently covers detection and promptable encoder; kernels launch on the scheduler stream
 - no generalized streaming media graph runtime exists yet
 
 ## Planned Evolution

@@ -65,7 +65,7 @@ Public header: `include/cvkit/core/transfer.h`
 - `host_to_cuda` or `cuda_to_host` for the supported pair
 - `unsupported` for any other pair, including `npu` until that path exists
 
-The scheduler inserts a transfer only when this function says one is required. Downstream host readers cause an explicit D2H after the scheduler wait. Implicit copies inside a capability node, task pipeline, or backend session are outside this contract and will be removed in later steps.
+The scheduler inserts a transfer only when this function says one is required. Downstream host readers cause an explicit D2H after the scheduler wait. Capability nodes, task pipelines, and backend sessions compute on already-placed buffers.
 
 ## classicdet Alignment
 
@@ -98,8 +98,12 @@ The session graph exposes one node, `background_model`. Host frames enter as `Im
 
 ## Current Implementation Gap
 
-The background-model path now follows this contract. The running DL infer path still has known gaps, which later steps will close:
+The background-model path now follows this contract. `Model` is the DL scheduler:
 
-- TensorRT sessions still create their own stream
-- some CUDA preprocess fallbacks still copy D2H inside the task
+- `SchedulerRuntime` owns the CUDA stream, wait, and explicit image / tensor H2D or D2H
+- TensorRT sessions enqueue on the scheduler stream and do not create or synchronize their own stream
+- CUDA preprocess kernels launch on that stream and leave tensors on device
+- task pipelines consume already-placed buffers; downstream host postprocess reads tensors after the scheduler wait and D2H
 - infer host uint8 `INTER_LINEAR` resize calls `cvkit::image::resize`; that operator uses `imgkit` when `CVKIT_WITH_IMGKIT` is defined, otherwise OpenCV. Class-mask `INTER_NEAREST` and float32 logits resize still use OpenCV
+
+DL tasks currently run through `Model` / `TaskGraph`, which owns placement, stream, and wait.

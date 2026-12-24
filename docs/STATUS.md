@@ -28,6 +28,7 @@ Implemented execution/runtime pieces:
 - public `TaskInput` / `TaskOutput` value contract
 - public scheduler contract for placed images, `ExecContext`, capability nodes, and explicit transfer
 - `classicdet` background-model capability session with one graph node and scheduler-owned H2D / D2H
+- DL `Model` owns the CUDA stream, wait, and explicit image / tensor transfer; TensorRT uses that stream
 - `cvkit::image::resize` and infer host uint8 linear resize use vendored `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`; `CVKIT_ENABLE_IMGKIT=OFF` selects OpenCV
 - tensor file I/O for EfficientSAM encoder/decoder exchange
 - model-level tiled inference through `TileOptions`
@@ -104,11 +105,12 @@ TensorRT cache artifacts currently validated:
 Important limitations:
 
 - Most task pipelines remain host-first.
+- DL tasks currently run through `Model` / `TaskGraph`; public `ICapability` wrapping can follow once this placement path stays stable.
 - Model-level tiling currently requires a host-accessible packed image.
 - Promptable segmentation is intentionally not tiled yet.
 - Tiled execution records aggregate/per-tile trace entries for both sync `run_sync(...)` and async `submit(...)`, and graph JSON version `6` exposes structured `tiling` / `tile_info` metadata.
 - Tiled execution does not yet record full internal task-graph node traces per tile.
-- GPU preprocess is still primarily detection-oriented.
+- GPU preprocess currently covers YOLO detection and promptable encoder CUDA inputs.
 - `ImageValue` now has explicit NV12 layout validation for CUDA media frames.
 - Promptable-segmentation CUDA encoder preprocess now accepts CUDA NV12 input and converts it to RGB in the GPU resize/normalize kernel.
 - TensorRT smoke tests are opt-in where real GPU/runtime coverage is required.
@@ -121,6 +123,7 @@ Important limitations:
 
 Highest-value next steps:
 
+- Split `cvkit::media` and replace remaining `cvkit::image` operators with `imgkit`; class-mask `INTER_NEAREST` and float32 logits resize still use OpenCV.
 - Continue media runtime cleanup:
   - extend inspectable status beyond the current basic open/eof/error states where practical
   - keep media source lifetime outside the infer task graph

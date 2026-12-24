@@ -13,6 +13,7 @@ namespace cvkit::infer::detail
         const cvkit::infer::ImageValue&  image,
         const std::vector<std::int64_t>& input_shape,
         bool                             prefer_device_tensor_output,
-        LetterboxResult&                 result);
+        LetterboxResult&                 result,
+        void*                            queue = nullptr);
 
 }  // namespace cvkit::infer::detail

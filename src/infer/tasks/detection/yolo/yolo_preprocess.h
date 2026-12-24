@@ -92,7 +92,8 @@ namespace cvkit::infer::detail
     [[nodiscard]] inline YoloPreprocessOutcome preprocess_yolo(
         const TaskInput&                 input,
         const std::vector<std::int64_t>& input_shape,
-        bool                             prefer_device_tensor_output = false)
+        bool                             prefer_device_tensor_output = false,
+        void*                            queue                       = nullptr)
     {
         YoloPreprocessOutcome outcome{};
         outcome.source = select_yolo_preprocess_source(input);
@@ -124,7 +125,8 @@ namespace cvkit::infer::detail
                     *outcome.source.image,
                     input_shape,
                     prefer_device_tensor_output,
-                    &outcome.error);
+                    &outcome.error,
+                    queue);
                 if (!result.has_value())
                 {
                     outcome.status = YoloPreprocessStatus::unsupported_device_path;

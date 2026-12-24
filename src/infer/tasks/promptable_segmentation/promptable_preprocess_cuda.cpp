@@ -1,6 +1,5 @@
 #include "promptable_preprocess_cuda.h"
 
-#include "../../utils/image_value_utils.h"
 #include "../../utils/opencv_utils.h"
 
 #include <opencv2/core.hpp>
@@ -82,7 +81,8 @@ namespace cvkit::infer::detail
     std::optional<RawTensor> preprocess_promptable_encoder_cuda(
         const cvkit::infer::ImageValue& image,
         bool                            prefer_device_tensor_output,
-        std::string*                    error_message)
+        std::string*                    error_message,
+        void*                           queue)
     {
         if (!image.has_valid_device_view())
         {
@@ -107,7 +107,7 @@ namespace cvkit::infer::detail
 
 #if defined(CVKIT_WITH_CUDA_PREPROCESS_KERNEL)
         RawTensor tensor{};
-        if (preprocess_promptable_encoder_cuda_kernel(image, prefer_device_tensor_output, tensor))
+        if (preprocess_promptable_encoder_cuda_kernel(image, prefer_device_tensor_output, tensor, queue))
         {
             return tensor;
         }
@@ -117,22 +117,13 @@ namespace cvkit::infer::detail
         }
         return std::nullopt;
 #else
-        auto host_frame = materialize_host_frame(image, error_message);
-        if (!host_frame.has_value())
+        static_cast<void>(prefer_device_tensor_output);
+        static_cast<void>(queue);
+        if (error_message != nullptr)
         {
-            return std::nullopt;
+            *error_message = "cuda preprocess kernel is not available in this build";
         }
-
-        auto tensor = build_encoder_input_from_host_frame(*host_frame);
-        if (tensor.data.empty())
-        {
-            if (error_message != nullptr)
-            {
-                *error_message = "cuda encoder preprocess failed after copying image to host";
-            }
-            return std::nullopt;
-        }
-        return tensor;
+        return std::nullopt;
 #endif
     }
 

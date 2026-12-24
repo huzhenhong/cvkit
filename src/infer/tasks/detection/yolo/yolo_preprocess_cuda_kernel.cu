@@ -133,7 +133,8 @@ namespace cvkit::infer::detail
         const cvkit::infer::ImageValue& image,
         const std::vector<std::int64_t>& input_shape,
         bool                             prefer_device_tensor_output,
-        LetterboxResult&                 result)
+        LetterboxResult&                 result,
+        void*                            queue)
     {
         if (!image.has_valid_device_view() || !is_nchw_layout(input_shape))
         {
@@ -175,7 +176,7 @@ namespace cvkit::infer::detail
             static_cast<unsigned int>((input_h + block_dim.y - 1) / block_dim.y));
 
         const bool bgr_input = image.frame.desc.format != cvkit::core::PixelFormat::rgb8;
-        yolo_preprocess_kernel<<<grid_dim, block_dim>>>(
+        yolo_preprocess_kernel<<<grid_dim, block_dim, 0, static_cast<cudaStream_t>(queue)>>>(
             static_cast<const unsigned char*>(image.external_data),
             image.effective_row_stride_bytes(),
             image.frame.desc.width,
@@ -202,39 +203,20 @@ namespace cvkit::infer::detail
         result.tensor.shape = {1, 3, input_h, input_w};
         result.tensor.data_type = cvkit::infer::TensorDataType::float32;
 
-        if (prefer_device_tensor_output)
-        {
-            result.tensor.memory_device = cvkit::infer::MemoryDevice::cuda;
-            result.tensor.storage = cvkit::infer::StorageKind::owned;
-            result.tensor.external_data = device_output;
-            result.tensor.storage_bytes = total_values * sizeof(float);
-            result.tensor.storage_owner = std::shared_ptr<void>(
-                device_output,
-                [](void* ptr)
-                {
-                    if (ptr != nullptr)
-                    {
-                        cudaFree(ptr);
-                    }
-                });
-        }
-        else
-        {
-            result.tensor.memory_device = cvkit::infer::MemoryDevice::host;
-            result.tensor.data.assign(total_values, 0.0F);
-            const auto copy_status = cudaMemcpy(
-                result.tensor.data.data(),
-                device_output,
-                total_values * sizeof(float),
-                cudaMemcpyDeviceToHost);
-            cudaFree(device_output);
-            if (copy_status != cudaSuccess)
+        static_cast<void>(prefer_device_tensor_output);
+        result.tensor.memory_device = cvkit::infer::MemoryDevice::cuda;
+        result.tensor.storage = cvkit::infer::StorageKind::owned;
+        result.tensor.external_data = device_output;
+        result.tensor.storage_bytes = total_values * sizeof(float);
+        result.tensor.storage_owner = std::shared_ptr<void>(
+            device_output,
+            [](void* ptr)
             {
-                result.tensor.data.clear();
-                result.tensor.shape.clear();
-                return false;
-            }
-        }
+                if (ptr != nullptr)
+                {
+                    cudaFree(ptr);
+                }
+            });
 
         result.scale = scale;
         result.pad_x = static_cast<float>(pad_x);

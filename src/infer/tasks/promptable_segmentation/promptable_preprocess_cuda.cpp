@@ -53,8 +53,11 @@ namespace cvkit::infer::detail
                 cv::cvtColor(source, rgb, cv::COLOR_GRAY2RGB);
             }
 
-            cv::Mat resized;
-            cv::resize(rgb, resized, cv::Size(kEncoderImageSize, kEncoderImageSize), 0.0, 0.0, cv::INTER_LINEAR);
+            cv::Mat resized = resize_linear_u8(rgb, kEncoderImageSize, kEncoderImageSize);
+            if (resized.empty())
+            {
+                return tensor;
+            }
             resized.convertTo(resized, CV_32FC3);
 
             tensor.data.resize(static_cast<std::size_t>(3 * kEncoderImageSize * kEncoderImageSize));

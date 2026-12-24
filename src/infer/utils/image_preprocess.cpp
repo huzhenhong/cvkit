@@ -90,14 +90,14 @@ namespace cvkit::infer::detail
             cv::cvtColor(source, rgb, cv::COLOR_GRAY2RGB);
         }
 
-        cv::Mat resized;
-        cv::resize(
+        cv::Mat resized = resize_linear_u8(
             rgb,
-            resized,
-            cv::Size(static_cast<int>(input_shape[3]), static_cast<int>(input_shape[2])),
-            0.0,
-            0.0,
-            cv::INTER_LINEAR);
+            static_cast<int>(input_shape[3]),
+            static_cast<int>(input_shape[2]));
+        if (resized.empty())
+        {
+            return tensor;
+        }
         resized.convertTo(resized, CV_32FC3, 1.0 / 255.0);
 
         const auto width      = static_cast<int>(input_shape[3]);

@@ -91,8 +91,11 @@ namespace cvkit::infer::detail
             resized_width  = std::max(1, resized_width);
             resized_height = std::max(1, resized_height);
 
-            cv::Mat resized;
-            cv::resize(source, resized, cv::Size(resized_width, resized_height), 0.0, 0.0, cv::INTER_LINEAR);
+            cv::Mat resized = resize_linear_u8(source, resized_width, resized_height);
+            if (resized.empty())
+            {
+                return std::nullopt;
+            }
 
             cv::Mat canvas(input_height, input_width, CV_8UC3, cv::Scalar(0, 0, 0));
             resized.copyTo(canvas(cv::Rect(0, 0, resized_width, resized_height)));

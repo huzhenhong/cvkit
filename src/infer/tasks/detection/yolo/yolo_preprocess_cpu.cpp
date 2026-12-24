@@ -47,8 +47,11 @@ namespace cvkit::infer::detail
         const auto resized_w = std::max(1, static_cast<int>(std::round(src_w * scale)));
         const auto resized_h = std::max(1, static_cast<int>(std::round(src_h * scale)));
 
-        cv::Mat    resized;
-        cv::resize(source, resized, cv::Size(resized_w, resized_h), 0.0, 0.0, cv::INTER_LINEAR);
+        cv::Mat    resized = resize_linear_u8(source, resized_w, resized_h);
+        if (resized.empty())
+        {
+            return result;
+        }
 
         cv::Mat    canvas(input_h, input_w, resized.type(), cv::Scalar(114, 114, 114));
         const auto pad_x = (input_w - resized_w) / 2;

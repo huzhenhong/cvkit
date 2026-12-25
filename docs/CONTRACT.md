@@ -102,6 +102,7 @@ The background-model path now follows this contract. `Model` is the DL scheduler
 
 - `SchedulerRuntime` owns the CUDA stream, wait, and explicit image / tensor H2D or D2H
 - TensorRT sessions enqueue on the scheduler stream and do not create or synchronize their own stream
+- OpenVINO sessions consume already-placed host tensors and do not create streams or perform implicit H2D / D2H
 - CUDA preprocess kernels launch on that stream and leave tensors on device
 - task pipelines consume already-placed buffers; downstream host postprocess reads tensors after the scheduler wait and D2H
 - infer host uint8 `INTER_LINEAR` resize calls `cvkit::image::resize`; that operator uses `imgkit` when `CVKIT_WITH_IMGKIT` is defined, otherwise OpenCV. Class-mask `INTER_NEAREST` and float32 logits resize still use OpenCV

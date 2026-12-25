@@ -38,7 +38,7 @@ The current architecture is designed to support:
   - backend execution
   - example-only glue
 
-The design explicitly avoids baking third-party runtime types such as ONNX Runtime or TensorRT objects into public headers.
+The design explicitly avoids baking third-party runtime types such as ONNX Runtime, TensorRT, or OpenVINO objects into public headers.
 
 ## High-Level Layout
 
@@ -77,7 +77,7 @@ More concretely:
 - task pipelines and helpers
   - perform preprocess, task-level orchestration, and postprocess
 - backend sessions
-  - execute tensor workloads through ONNX Runtime or TensorRT
+  - execute tensor workloads through ONNX Runtime, TensorRT, or OpenVINO
 
 ## Public API Surface
 
@@ -206,10 +206,10 @@ Current implemented backends:
 
 - `onnxruntime`
 - `tensorrt`
+- `openvino`
 
 Reserved but not implemented:
 
-- `openvino`
 - `ffmpeg` for media, not inference
 
 ### Backend Responsibilities
@@ -309,6 +309,7 @@ The current execution contract is intentionally narrow:
   - layout-valid
 - `Model` places backend inputs onto `native_input_memory()` before `run()`
 - ONNX Runtime host sessions consume host tensors; CUDA execution-provider sessions consume CUDA tensors
+- OpenVINO sessions consume host tensors on the CPU device and produce host tensors
 - TensorRT sessions consume CUDA tensors, enqueue on the scheduler stream, and produce CUDA tensors
 - `ScheduledBackendSession` waits and copies CUDA outputs to host for the current host postprocess path
 - `tensorrt_prefer_device_outputs` still advertises CUDA output metadata; public task outputs remain host after the scheduler D2H
@@ -429,7 +430,7 @@ Detection preprocess is now device-aware at the dispatch layer:
   - is recognized as a distinct preprocess source
   - runs the device-side kernel on the scheduler stream and emits a CUDA-resident float32 tensor
   - when the CUDA kernel is unavailable, `Model` places the image on host and the CPU preprocess path runs
-  - TensorRT consumes that CUDA tensor directly; host ORT receives it after the scheduler D2H
+  - TensorRT consumes that CUDA tensor directly; host ORT and OpenVINO receive it after the scheduler D2H
 
 ### Promptable Segmentation
 
@@ -825,7 +826,7 @@ Current repository state is strongest in:
 - first-stage pose pipeline structure
 - first-stage facemesh pipeline structure
 - EfficientSAM promptable segmentation
-- ONNX Runtime + TensorRT backend coverage
+- ONNX Runtime + TensorRT + OpenVINO backend coverage
 - graph execution and observability
 
 Current important constraints:

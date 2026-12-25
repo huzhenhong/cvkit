@@ -20,7 +20,7 @@ app
 
 Current focus:
 
-- YOLO11 detection with ONNX Runtime and TensorRT
+- YOLO11 detection with ONNX Runtime, OpenVINO, and TensorRT
 - EfficientSAM-style promptable segmentation with encoder/decoder split
 - image/video input with selectable media backends
 - GStreamer/NVDEC capability probing for the upcoming device-frame media path
@@ -49,6 +49,7 @@ Current focus:
 - vendored `imgkit` headers and host mt library under `depends/imgkit` when `CVKIT_ENABLE_IMGKIT=ON`
 - OpenCV from the local system via `find_package(OpenCV ...)`
 - ONNX Runtime from the local system via `find_package(onnxruntime CONFIG REQUIRED)`
+- OpenVINO from the local system via `find_package(OpenVINO REQUIRED COMPONENTS Runtime ONNX)` when `CVKIT_ENABLE_OPENVINO=ON`
 - GStreamer from the local system via `PkgConfig`
 
 Consumer rule for passthrough dependencies:
@@ -59,7 +60,6 @@ Consumer rule for passthrough dependencies:
 Reserved but not implemented yet:
 
 - FFmpeg backend
-- OpenVINO backend
 
 Current first-stage inference scope:
 
@@ -74,6 +74,7 @@ Current first-stage inference scope:
 - implemented backends:
   - onnxruntime
   - tensorrt
+  - openvino
 
 ## Build Options
 
@@ -285,7 +286,7 @@ Supported CLI options:
 - `--output-dir`
 - `--reader opencv|gstreamer|ffmpeg`
 - `--writer opencv|gstreamer|ffmpeg`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--gst-codec jpegavi|x264mp4|nvh264|nvv4l2h264`
@@ -307,7 +308,7 @@ Supported CLI options:
 - `--model`
 - `--labels`
 - `--image`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -337,7 +338,7 @@ Supported CLI options:
 - `--model`
 - `--image`
 - `--output-dir`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--family scrfd|scrfd_raw_bgr`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
@@ -390,7 +391,7 @@ Supported CLI options:
 - `--model`
 - `--image`
 - `--output-dir`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -419,7 +420,7 @@ Supported CLI options:
 
 - `--model`
 - `--image`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -447,7 +448,7 @@ Supported CLI options:
 
 - `--model`
 - `--image`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -787,18 +788,20 @@ Verified locally:
   - host layout validity
   - storage kind (`owned` vs `external_view`)
 - DL `Model` owns the CUDA stream, wait, and explicit image / tensor transfer
+- OpenVINO sessions consume already-placed host `float32` tensors on the CPU device
 - `cvkit::image::resize` and infer host uint8 linear resize use vendored `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`
 - `classicdet` background-model capability session is available through `CapabilitySession`
 
 Current note on local backend selection:
 
 - some local build trees may have `CVKIT_ENABLE_ONNXRUNTIME=OFF`
-- in those trees, the example should be run with `--infer-backend tensorrt` instead of relying on the default
+- in those trees, the example should be run with `--infer-backend openvino` or `--infer-backend tensorrt` instead of relying on the default
+- OpenVINO currently accepts `DeviceKind::cpu` only; this host's OpenVINO 2026.5.1 runtime is CPU
+- promptable segmentation still requires ONNX Runtime
 
 Not yet finalized:
 
 - FFmpeg backend
-- OpenVINO backend
 - production-grade video writer abstraction outside the example support layer
 - generalized non-host / non-float32 tensor execution paths
 - production GPU preprocess and broader device-resident data flow

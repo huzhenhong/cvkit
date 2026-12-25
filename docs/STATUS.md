@@ -18,6 +18,7 @@ Implemented backend scope:
 
 - ONNX Runtime
 - TensorRT
+- OpenVINO
 
 Implemented execution/runtime pieces:
 
@@ -29,6 +30,7 @@ Implemented execution/runtime pieces:
 - public scheduler contract for placed images, `ExecContext`, capability nodes, and explicit transfer
 - `classicdet` background-model capability session with one graph node and scheduler-owned H2D / D2H
 - DL `Model` owns the CUDA stream, wait, and explicit image / tensor transfer; TensorRT uses that stream
+- OpenVINO sessions run on CPU, consume host `float32` tensors, and leave placement / transfer to the DL scheduler
 - `cvkit::image::resize` and infer host uint8 linear resize use vendored `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`; `CVKIT_ENABLE_IMGKIT=OFF` selects OpenCV
 - tensor file I/O for EfficientSAM encoder/decoder exchange
 - model-level tiled inference through `TileOptions`
@@ -59,6 +61,10 @@ Latest validation result:
   - EfficientSAM host path and CUDA embedding path: passed
   - `classicdet` CPU / CUDA `CapabilitySession` tests: passed
   - TensorRT pipeline on `assets/images/test_001.jpg`: 5 detections, visualization written to `assets/output/test_001_det.jpg`
+- current aarch64 host with OpenVINO 2026.5.1, sampled under load at CPU 1.728 GHz / GPU 1.02 GHz:
+  - OpenVINO YOLO smoke: passed
+  - `cvkit_test_infer`: 40 cases, 29 passed, 11 skipped
+  - OpenVINO pipeline on `assets/images/test_001.jpg`: 5 detections, visualization written to `assets/output/test_001_det.jpg`
 
 Model/runtime smoke coverage:
 
@@ -121,7 +127,9 @@ Important limitations:
 - Promptable-segmentation CUDA encoder preprocess now accepts CUDA NV12 input and converts it to RGB in the GPU resize/normalize kernel.
 - TensorRT smoke tests are opt-in where real GPU/runtime coverage is required.
 - Non-float32 execution is not generally supported even though metadata can describe richer dtypes.
-- OpenVINO and FFmpeg backend paths are reserved, not implemented.
+- OpenVINO currently accepts `DeviceKind::cpu` only and host `float32` tensors.
+- Promptable segmentation still requires ONNX Runtime.
+- FFmpeg backend path is reserved, not implemented.
 - Media `Writer` currently supports host BGR frames only; device-frame writing and GPU encode are explicit non-goals for the first writer pass.
 - GStreamer `nvh264` writer coverage is opt-in through `CVKIT_RUN_GSTREAMER_NVENC_SMOKE=1` because it depends on host driver/runtime state.
 

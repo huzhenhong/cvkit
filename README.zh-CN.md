@@ -20,7 +20,7 @@ app
 
 当前阶段重点：
 
-- 基于 ONNX Runtime 和 TensorRT 的 YOLO11 detection
+- 基于 ONNX Runtime、OpenVINO 和 TensorRT 的 YOLO11 detection
 - 具备 encoder / decoder 分离能力的 EfficientSAM 风格 promptable segmentation
 - 可切换后端的图像/视频输入
 - 面向后续设备帧链路的 GStreamer/NVDEC 能力探测
@@ -49,6 +49,7 @@ app
 - `CVKIT_ENABLE_IMGKIT=ON` 时使用 `depends/imgkit` 中的头文件和主机 mt 库
 - 通过 `find_package(OpenCV ...)` 使用本机 OpenCV
 - 通过 `find_package(onnxruntime CONFIG REQUIRED)` 使用本机 ONNX Runtime
+- `CVKIT_ENABLE_OPENVINO=ON` 时通过 `find_package(OpenVINO REQUIRED COMPONENTS Runtime ONNX)` 使用本机 OpenVINO
 - 通过 `PkgConfig` 使用本机 GStreamer
 
 对透传依赖的 consumer 规则：
@@ -59,7 +60,6 @@ app
 已经预留但暂未实现：
 
 - FFmpeg backend
-- OpenVINO backend
 
 当前第一阶段推理范围：
 
@@ -74,6 +74,7 @@ app
 - 已实现 backend：
   - onnxruntime
   - tensorrt
+  - openvino
 
 ## 构建开关
 
@@ -285,7 +286,7 @@ ENABLE_GSTREAMER_CUDA=ON BUILD_BENCHMARKS=OFF ./scripts/dev_build.sh
 - `--output-dir`
 - `--reader opencv|gstreamer|ffmpeg`
 - `--writer opencv|gstreamer|ffmpeg`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--gst-codec jpegavi|x264mp4|nvh264|nvv4l2h264`
@@ -307,7 +308,7 @@ ENABLE_GSTREAMER_CUDA=ON BUILD_BENCHMARKS=OFF ./scripts/dev_build.sh
 - `--model`
 - `--labels`
 - `--image`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -337,7 +338,7 @@ build/conan/Release/examples/bin/cvkit_example_classification \
 - `--model`
 - `--image`
 - `--output-dir`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--family scrfd|scrfd_raw_bgr`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
@@ -390,7 +391,7 @@ scripts/export_scrfd_onnx.sh assets/models/scrfd_10g.pth assets/models/scrfd_10g
 - `--model`
 - `--image`
 - `--output-dir`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -419,7 +420,7 @@ build/conan/Release/examples/bin/cvkit_example_segmentation \
 
 - `--model`
 - `--image`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -447,7 +448,7 @@ build/conan/Release/examples/bin/cvkit_example_pose \
 
 - `--model`
 - `--image`
-- `--infer-backend onnxruntime|tensorrt`
+- `--infer-backend onnxruntime|openvino|tensorrt`
 - `--cache-policy default|disabled|read-only|rebuild`
 - `--cache-dir`
 - `--async`
@@ -787,18 +788,20 @@ CVKIT_TRACE_GRAPH=1 CUDA_VISIBLE_DEVICES=7 \
   - host layout validity
   - storage kind（`owned` vs `external_view`）
 - DL `Model` 持有 CUDA stream、wait 和显式 image / tensor 搬运
+- OpenVINO session 消费已经放置好的 host `float32` tensor，当前实现走 CPU 设备
 - `CVKIT_ENABLE_IMGKIT=ON` 时，`cvkit::image::resize` 和 infer 的 host uint8 线性 resize 走 vendored `imgkit`
 - `classicdet` 背景模型能力会话可通过 `CapabilitySession` 使用
 
 当前一个本地使用注意点：
 
 - 有些本地构建树可能是 `CVKIT_ENABLE_ONNXRUNTIME=OFF`
-- 这类构建树下运行 example 时，应显式传 `--infer-backend tensorrt`，不要依赖默认 backend
+- 这类构建树下运行 example 时，应显式传 `--infer-backend openvino` 或 `--infer-backend tensorrt`，不要依赖默认 backend
+- OpenVINO 当前只接受 `DeviceKind::cpu`；本机 OpenVINO 2026.5.1 是 CPU 运行时
+- promptable segmentation 目前仍要求 ONNX Runtime
 
 尚未定稿：
 
 - FFmpeg backend
-- OpenVINO backend
 - 从 example 支持层抽离成正式生产级 writer 抽象
 - 更通用的非 host / 非 float32 tensor 执行路径
 - 正式的 GPU preprocess 与更完整的 device-resident 数据流

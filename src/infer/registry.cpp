@@ -8,6 +8,7 @@
 
 #include "backends/backend_session.h"
 #include "backends/onnxruntime/ort_session.h"
+#include "backends/openvino/ov_session.h"
 #include "backends/tensorrt/trt_session.h"
 #include "tasks/classification/classification_pipeline.h"
 #include "tasks/detection/detection_pipeline.h"
@@ -119,6 +120,8 @@ namespace cvkit::infer::detail
                 return std::make_unique<OrtSession>();
             case Backend::tensorrt:
                 return std::make_unique<TrtSession>();
+            case Backend::openvino:
+                return std::make_unique<OvSession>();
             case Backend::none:
             default:
                 return nullptr;

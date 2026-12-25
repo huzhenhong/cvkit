@@ -20,6 +20,10 @@ namespace
         {
             return cvkit::infer::Backend::onnxruntime;
         }
+        if (value == "openvino")
+        {
+            return cvkit::infer::Backend::openvino;
+        }
         return cvkit::infer::Backend::none;
     }
 
@@ -58,7 +62,7 @@ int main(int argc, char** argv)
     app.add_option("--output-dir", output_dir, "Directory for annotated outputs");
     app.add_option("--reader", reader_backend, "Reader backend: opencv, gstreamer, ffmpeg");
     app.add_option("--writer", writer_backend, "Writer backend: opencv, gstreamer, ffmpeg");
-    app.add_option("--infer-backend", infer_backend, "Inference backend: onnxruntime, tensorrt");
+    app.add_option("--infer-backend", infer_backend, "Inference backend: onnxruntime, openvino, tensorrt");
     app.add_option("--cache-policy", cache_policy, "Model cache policy: default, disabled, read-only, rebuild");
     app.add_option("--cache-dir", cache_dir, "Optional model cache directory");
     app.add_option("--gst-codec", gst_codec, "GStreamer writer codec: jpegavi, x264mp4, nvh264, nvv4l2h264");

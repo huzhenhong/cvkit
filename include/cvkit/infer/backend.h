@@ -12,6 +12,7 @@ namespace cvkit::infer
         none,
         onnxruntime,
         tensorrt,
+        openvino,
     };
 
 }  // namespace cvkit::infer

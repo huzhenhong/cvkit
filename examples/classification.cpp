@@ -25,6 +25,10 @@ namespace
         {
             return cvkit::infer::Backend::onnxruntime;
         }
+        if (value == "openvino")
+        {
+            return cvkit::infer::Backend::openvino;
+        }
         return cvkit::infer::Backend::none;
     }
 
@@ -46,7 +50,7 @@ int main(int argc, char** argv)
     app.add_option("--model", model_path, "Path to classification ONNX model")->required();
     app.add_option("--labels", labels_path, "Optional path to class labels file");
     app.add_option("--image", image_path, "Path to input image")->required();
-    app.add_option("--infer-backend", infer_backend, "Inference backend: onnxruntime, tensorrt");
+    app.add_option("--infer-backend", infer_backend, "Inference backend: onnxruntime, openvino, tensorrt");
     app.add_option("--cache-policy", cache_policy, "Model cache policy: default, disabled, read-only, rebuild");
     app.add_option("--cache-dir", cache_dir, "Optional model cache directory");
     app.add_option("--dump-graph-json", dump_graph_json_path, "Write graph metadata and latest trace to a JSON file");

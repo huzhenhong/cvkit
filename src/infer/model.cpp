@@ -49,6 +49,8 @@ namespace cvkit::infer
             {
 #if defined(CVKIT_WITH_ONNXRUNTIME)
                 return Backend::onnxruntime;
+#elif defined(CVKIT_WITH_OPENVINO)
+                return Backend::openvino;
 #elif defined(CVKIT_WITH_TENSORRT)
                 return Backend::tensorrt;
 #else

@@ -207,6 +207,8 @@ namespace cvkit::infer
                 return "onnxruntime";
             case Backend::tensorrt:
                 return "tensorrt";
+            case Backend::openvino:
+                return "openvino";
             case Backend::none:
             default:
                 return "none";

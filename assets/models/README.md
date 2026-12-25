@@ -5,6 +5,7 @@ Put local inference models in this directory.
 Current convention:
 
 - YOLO11 ONNX model: `assets/models/yolo11n.onnx`
+- EfficientSAM encoder / decoder: `assets/models/efficient_sam_vitt_encoder.sim.onnx`, `assets/models/efficient_sam_vitt_decoder.sim.onnx`
 
 This repository keeps labels under version control, but does not commit heavyweight model binaries.
 

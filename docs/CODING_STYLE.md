@@ -61,7 +61,7 @@ Examples:
 - `run_sync()`
 - `load_labels()`
 - `create_backend_session()`
-- `materialize_host_tensor()`
+- `resize_linear_u8()`
 - `build_classification_input()`
 
 Rationale:
@@ -220,7 +220,7 @@ Examples that often do not need it:
 Good:
 
 - `build_classification_input()`
-- `materialize_host_frame()`
+- `create_background_model_session()`
 - `create_decoder_session()`
 
 Avoid vague helper names like:

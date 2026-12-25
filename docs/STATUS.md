@@ -53,6 +53,12 @@ Latest validation result:
 - `cvkit` test package: `2/2` passed
 - TensorRT-enabled Release build: validated on GPU 7
 - TensorRT-gated media-to-infer smoke: passed on GPU 7
+- current aarch64 host, CPU 1.728 GHz / GPU 1.02 GHz:
+  - ONNX Runtime infer tests: 39 cases, 28 passed, 11 skipped
+  - TensorRT YOLO smoke, CUDA image input, async, and preferred device-output metadata: passed
+  - EfficientSAM host path and CUDA embedding path: passed
+  - `classicdet` CPU / CUDA `CapabilitySession` tests: passed
+  - TensorRT pipeline on `assets/images/test_001.jpg`: 5 detections, visualization written to `assets/output/test_001_det.jpg`
 
 Model/runtime smoke coverage:
 

@@ -13,7 +13,7 @@ Related documents:
 |---|---|
 | where a frame lives, and its pixel format | media |
 | whether to copy H2D / D2H, which stream to use, when to wait | `cvkit` scheduler |
-| resize / gray / morphology kernels | image operators |
+| resize / gray / morphology kernels | image operators (`cvkit::image`, backed by `imgkit` when enabled) |
 | ViBe update, task preprocess / infer / postprocess | capability node |
 | how multiple capabilities are combined | solution config |
 

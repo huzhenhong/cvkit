@@ -6,6 +6,7 @@
 
 - `docs/STATUS.md`
 - `docs/ARCHITECTURE.md`
+- `docs/CONTRACT.md`
 - `docs/CODING_STYLE.md`
 
 分层关系：
@@ -37,12 +38,15 @@ app
   - 推理流程所需的图像处理；`CVKIT_ENABLE_IMGKIT=ON` 时线性 `resize` 走 `imgkit`，关闭后走 OpenCV
 - `cvkit::infer`
   - 多后端推理、任务图执行与任务导向 pipeline
+  - `Model` 持有 DL CUDA stream、wait 和显式 H2D / D2H
+  - `classicdet` 以 `background_model` 能力会话接入
 
 ## 第三方依赖策略
 
 `cvkit` 当前依赖：
 
 - 通过 Conan 消费 `basekit`
+- `CVKIT_ENABLE_IMGKIT=ON` 时使用 `depends/imgkit` 中的头文件和主机 mt 库
 - 通过 `find_package(OpenCV ...)` 使用本机 OpenCV
 - 通过 `find_package(onnxruntime CONFIG REQUIRED)` 使用本机 ONNX Runtime
 - 通过 `PkgConfig` 使用本机 GStreamer
@@ -87,6 +91,7 @@ app
 - `CVKIT_ENABLE_ONNXRUNTIME`
 - `CVKIT_ENABLE_OPENVINO`
 - `CVKIT_ENABLE_TENSORRT`
+- `CVKIT_ENABLE_CUDA_PREPROCESS`
 - `CVKIT_ENABLE_IMGKIT`
 
 可选依赖路径提示：
@@ -98,6 +103,7 @@ app
 - `CVKIT_TENSORRT_PREFIX`
 - `CVKIT_CUDATOOLKIT_ROOT`
 - `CVKIT_CUDART_LIBRARY`
+- `CVKIT_IMGKIT_ROOT`
 
 默认仍然以 `CMAKE_PREFIX_PATH` 为主，上述 cache 变量只是用于在需要时向查找路径前置额外位置。
 
@@ -249,6 +255,7 @@ cmake -S . -B build/conan/Release \
 - `ENABLE_ONNXRUNTIME=ON|OFF`
 - `ENABLE_OPENVINO=ON|OFF`
 - `ENABLE_TENSORRT=ON|OFF`
+- `ENABLE_IMGKIT=ON|OFF`
 - `OPENCV_PREFIX`
 - `ONNXRUNTIME_PREFIX`
 - `CUDATOOLKIT_ROOT`
@@ -472,8 +479,8 @@ TensorRT cache 规则：
   - 可以按输入名显式提供 `min/opt/max` shape
   - 如果不提供，`cvkit` 会对当前 detection 和 promptable segmentation 主线使用内置默认策略
 - `ModelSpec::tensorrt_prefer_device_outputs`
-  - 可选的 TensorRT 专属 hint，用于在可行时让 backend output metadata 和原始输出保持 CUDA-resident
-  - 当前 detection 路径在开启该选项时仍可正常运行，因为 detection postprocess 会在需要时自行 materialize host copy
+  - 可选的 TensorRT 专属 hint，用于让 session metadata 声明 CUDA-resident 输出
+  - TensorRT 始终产出 CUDA 张量；`Model` 在 wait 之后把它们拷回 host，供当前 host postprocess 使用
 
 当前公共数据 contract 说明：
 
@@ -501,8 +508,9 @@ TensorRT cache 规则：
     - `storage`
     - `external_data`
     - `storage_bytes`
-  - 当前通用执行层 contract 接受 host `float32` 输入 tensor
-  - 当前 TensorRT 路径还额外支持 CUDA-resident external-view `float32` 输入 tensor
+  - `Model` 会在 `run()` 前把 backend 输入放到该 backend 的 native memory
+  - ONNX Runtime host session 消费 host `float32` 张量；CUDA execution provider session 消费 CUDA 张量
+  - TensorRT session 在调度层 stream 上消费 CUDA `float32` 张量
 - classification 第一阶段状态：
   - 当前 pipeline 是 host-first、task-oriented 的最小实现
   - 输入图像会在 CPU 侧完成 resize 和 normalize
@@ -557,9 +565,10 @@ TensorRT cache 规则：
   - 现在已经有 example 入口：
     - `build/conan/Release/examples/bin/cvkit_example_facemesh`
   - 仓库里目前还没有内置 facemesh 模型资源，因此当前覆盖主要来自聚焦单测和 stub backend
-- promptable segmentation decoder 现在也可以消费 CUDA-resident 的 `image_embeddings`，并在进入当前 ONNX Runtime 执行路径前 materialize 回 host
-- promptable segmentation 的 encoder 和 combined 路径现在也可以接受 CUDA-resident 的 `ImageValue` 输入；当前 ONNX Runtime 执行仍会先 materialize 回 host 再喂 encoder
-- 当 ONNX Runtime session 通过 `ModelSpec.device.kind = cuda` 加载时，promptable decoder 的 CUDA-resident embeddings 现在也可以走真正的 ORT CUDA tensor 输入路径，而不再总是先回拷到 host
+- promptable segmentation decoder 接受 CUDA-resident 的 `image_embeddings`；`Model` 会把它们放到 decoder backend 的 native memory
+- promptable segmentation 的 encoder 和 combined 路径接受 CUDA-resident 的 `ImageValue` 输入
+- 当 ONNX Runtime session 通过 `ModelSpec.device.kind = cuda` 加载时，encoder CUDA preprocess 在调度层 stream 上执行，decoder embeddings 也可以按 CUDA 张量进入 ORT
+- host ONNX Runtime session 会先收到调度层对 CUDA 图像和张量的 D2H，再进入 CPU 执行
   - 当前 backend 导出 contract 仍然只输出 `float32` tensor
 - tensor 文件格式：
   - 当前写出格式是 `CVKTEMB3`
@@ -568,10 +577,10 @@ TensorRT cache 规则：
 当前 detection 的 CUDA preprocess 状态：
 
 - 如果 configure 阶段可用 CUDA language，`cvkit::infer` 会编译 device-side YOLO preprocess kernel
-- 如果当前只有 `cudart` 可用，detection 仍可接受 `ImageValue(memory_device=cuda)`，但当前会回退为：
-  - device-to-host copy
-  - 现有 CPU preprocess
-- 在启用 CUDA language 的 TensorRT 路径上，detection 现在还能直接产出 CUDA-resident 的 float32 输入 tensor，并直接绑定给 TensorRT，不再额外做一次 host-to-device upload
+- kernel 在调度层 stream 上启动，并产出 CUDA-resident 的 float32 张量
+- 如果 CUDA kernel 不可用，`Model` 会把 CUDA 图像放到 host，再走 CPU preprocess
+- TensorRT 直接绑定该 CUDA 张量；host ONNX Runtime 会在调度层 D2H 之后接收它
+- infer 的 host uint8 线性 resize 走 `cvkit::image::resize`
 - 当前 CMake 自动探测会优先尝试：
   - `/usr/local/cuda-13.0/bin/nvcc`
   - 然后 `/usr/local/bin/nvcc`
@@ -777,6 +786,9 @@ CVKIT_TRACE_GRAPH=1 CUDA_VISIBLE_DEVICES=7 \
 - image/tensor contract 现在已经区分：
   - host layout validity
   - storage kind（`owned` vs `external_view`）
+- DL `Model` 持有 CUDA stream、wait 和显式 image / tensor 搬运
+- `CVKIT_ENABLE_IMGKIT=ON` 时，`cvkit::image::resize` 和 infer 的 host uint8 线性 resize 走 vendored `imgkit`
+- `classicdet` 背景模型能力会话可通过 `CapabilitySession` 使用
 
 当前一个本地使用注意点：
 
@@ -790,16 +802,18 @@ CVKIT_TRACE_GRAPH=1 CUDA_VISIBLE_DEVICES=7 \
 - 从 example 支持层抽离成正式生产级 writer 抽象
 - 更通用的非 host / 非 float32 tensor 执行路径
 - 正式的 GPU preprocess 与更完整的 device-resident 数据流
+- 把 DL 任务族包成公开 `ICapability`
+- 拆分 `cvkit::media`，并把剩余 `cvkit::image` 算子收到 `imgkit`
+- 类别 mask 的 `INTER_NEAREST` 和 float32 logits resize 目前仍走 OpenCV
 - detection / classification / segmentation / promptable segmentation 之外的更多任务族
-- 超出当前 metadata-only `storage` contract 的更强 external-view / zero-copy 所有权模型
+- 超出当前 `storage` contract 的更强 external-view / zero-copy 所有权模型
 
 ## 下一步计划
 
 基于当前代码状态，近期计划主要包括：
 
-- 继续推进 device-aware 数据路径
-  - 在保持 public contract 稳定的前提下，为 CUDA-backed image/tensor 路径做准备
-- 从“只有 metadata 感知”逐步推进到真实的 GPU preprocess 支持
+- 拆分 `cvkit::media`，并把剩余 `cvkit::image` 算子收到 `imgkit`
+- 在当前放置路径保持稳定后，把 DL 任务包成公开能力节点
 - 继续收紧 backend tensor-engine contract
   - 尤其是 non-host 和 non-float32 执行支持
 - 选定具体模型资源后，为 pose 和 facemesh 补模型族 adapter
@@ -842,5 +856,6 @@ GitHub Actions 示例：
 当前 CI 的默认假设：
 
 - OpenCV 和 ONNX Runtime 由系统提供
+- `CVKIT_ENABLE_IMGKIT=ON` 时从 `depends/imgkit` 消费 `imgkit`
 - GStreamer 是可选项，由脚本自动检测
 - 如果这些系统依赖缺失，脚本会选择 skip，而不是直接硬失败

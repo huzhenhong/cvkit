@@ -50,7 +50,8 @@ Current major components:
 - `cvkit::media`
   - frame input and media backend selection
 - `cvkit::image`
-  - image operations shared by inference paths; linear `resize` uses vendored `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`, otherwise OpenCV
+  - image operations shared by inference paths; linear `resize` uses vendored `imgkit` from `depends/imgkit` when `CVKIT_ENABLE_IMGKIT=ON`, otherwise OpenCV
+  - infer host uint8 linear resize calls this operator; class-mask `INTER_NEAREST` and float32 logits resize still use OpenCV
 - `cvkit::infer`
   - backend sessions, task graph, task pipelines, async execution, and debug/export helpers
 
@@ -68,6 +69,7 @@ More concretely:
 
 - `Model`
   - public entrypoint used by examples, tests, and consumers
+  - owns the DL scheduler runtime: placement, CUDA stream, wait, and explicit H2D / D2H
 - `TaskGraph`
   - internal execution graph with node metadata, explicit/data-driven dependencies, and trace collection
 - graph nodes
@@ -462,7 +464,7 @@ Current behavior:
 - input:
   - `image`
 - preprocess:
-  - host-side image materialization when needed
+  - `Model` places the image on host when needed; the pipeline requires a host layout
   - resize
   - RGB conversion
   - `[0, 1]` normalization
@@ -500,7 +502,7 @@ Current behavior:
 - input:
   - `image`
 - preprocess:
-  - host-side image materialization when needed
+  - `Model` places the image on host when needed; the pipeline requires a host layout
   - default SCRFD family uses resize, RGB conversion, `[0, 1]` normalization, and NCHW `float32` tensor packing
   - `scrfd_raw_bgr` preserves the production SCRFD preprocessing contract:
     - direct resize to model input
@@ -534,7 +536,7 @@ Current behavior:
 - input:
   - `image`
 - preprocess:
-  - host-side image materialization when needed
+  - `Model` places the image on host when needed; the pipeline requires a host layout
   - resize
   - RGB conversion
   - `[0, 1]` normalization
@@ -560,7 +562,7 @@ Current behavior:
 - input:
   - `image`
 - preprocess:
-  - host-side image materialization when needed
+  - `Model` places the image on host when needed; the pipeline requires a host layout
   - resize
   - RGB conversion
   - `[0, 1]` normalization
@@ -828,19 +830,20 @@ Current repository state is strongest in:
 
 Current important constraints:
 
-- image/tensor device awareness is still mostly metadata-first
-- host execution remains the dominant real path
+- host execution remains the dominant real path for most task families
 - backend tensor execution still only accepts/export `float32` in practice
 - no production-grade zero-copy or external-view memory contract exists yet
 - GPU preprocess currently covers detection and promptable encoder; kernels launch on the scheduler stream
+- DL tasks currently run through `Model` / `TaskGraph`; public `ICapability` wrapping can follow once this placement path stays stable
+- class-mask `INTER_NEAREST` and float32 logits resize still use OpenCV
 - no generalized streaming media graph runtime exists yet
 
 ## Planned Evolution
 
 Planned near-term directions:
 
-- continue device-aware data-path work
-- broaden device-side preprocess beyond the current detection-first path
+- split `cvkit::media` and replace remaining `cvkit::image` operators with `imgkit`
+- wrap DL tasks as public capability nodes after the current placement path stays stable
 - continue tightening backend tensor-engine contracts
 - add concrete model-family adapters for pose and facemesh once model assets are selected
 

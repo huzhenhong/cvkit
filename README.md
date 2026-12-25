@@ -6,6 +6,7 @@ Architecture details:
 
 - `docs/STATUS.md`
 - `docs/ARCHITECTURE.md`
+- `docs/CONTRACT.md`
 - `docs/CODING_STYLE.md`
 
 Layering:
@@ -37,12 +38,15 @@ Current focus:
   - image operations used by the inference path; linear `resize` uses `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`, otherwise OpenCV
 - `cvkit::infer`
   - multi-backend inference, task graph execution, and task-oriented pipelines
+  - `Model` owns the DL CUDA stream, wait, and explicit H2D / D2H
+  - `classicdet` is available as a `background_model` capability session
 
 ## Third-Party Strategy
 
 `cvkit` consumes:
 
 - `basekit` through Conan
+- vendored `imgkit` headers and host mt library under `depends/imgkit` when `CVKIT_ENABLE_IMGKIT=ON`
 - OpenCV from the local system via `find_package(OpenCV ...)`
 - ONNX Runtime from the local system via `find_package(onnxruntime CONFIG REQUIRED)`
 - GStreamer from the local system via `PkgConfig`
@@ -87,6 +91,7 @@ Media/inference backend options:
 - `CVKIT_ENABLE_ONNXRUNTIME`
 - `CVKIT_ENABLE_OPENVINO`
 - `CVKIT_ENABLE_TENSORRT`
+- `CVKIT_ENABLE_CUDA_PREPROCESS`
 - `CVKIT_ENABLE_IMGKIT`
 
 Optional dependency path hints:
@@ -98,6 +103,7 @@ Optional dependency path hints:
 - `CVKIT_TENSORRT_PREFIX`
 - `CVKIT_CUDATOOLKIT_ROOT`
 - `CVKIT_CUDART_LIBRARY`
+- `CVKIT_IMGKIT_ROOT`
 
 `CMAKE_PREFIX_PATH` remains the main search mechanism. These cache variables only prepend extra lookup locations when needed.
 
@@ -249,6 +255,7 @@ Useful environment overrides:
 - `ENABLE_ONNXRUNTIME=ON|OFF`
 - `ENABLE_OPENVINO=ON|OFF`
 - `ENABLE_TENSORRT=ON|OFF`
+- `ENABLE_IMGKIT=ON|OFF`
 - `OPENCV_PREFIX`
 - `ONNXRUNTIME_PREFIX`
 - `CUDATOOLKIT_ROOT`
@@ -472,8 +479,8 @@ TensorRT cache behavior:
   - lets you provide explicit `min/opt/max` shapes by input tensor name
   - if omitted, `cvkit` falls back to task-aware defaults for the current detection and promptable-segmentation paths
 - `ModelSpec::tensorrt_prefer_device_outputs`
-  - optional TensorRT-only hint to keep backend output metadata and raw outputs CUDA-resident when possible
-  - current detection path can still run with this enabled because detection postprocess materializes host copies when needed
+  - optional TensorRT-only hint so session metadata advertises CUDA-resident outputs
+  - TensorRT always produces CUDA tensors; `Model` waits and copies them to host for the current host postprocess path
 
 Current public data-contract notes:
 
@@ -501,8 +508,9 @@ Current public data-contract notes:
     - `storage`
     - `external_data`
     - `storage_bytes`
-  - current generic execution contract accepts host `float32` input tensors
-  - current TensorRT path additionally supports CUDA-resident external-view `float32` input tensors
+  - `Model` places backend inputs onto the backend native memory before `run()`
+  - ONNX Runtime host sessions consume host `float32` tensors; CUDA execution-provider sessions consume CUDA tensors
+  - TensorRT sessions consume CUDA `float32` tensors on the scheduler stream
 - classification first-stage status:
   - current pipeline is host-first and task-oriented
   - it resizes and normalizes image input on CPU
@@ -557,9 +565,10 @@ Current public data-contract notes:
   - example entrypoint is now available:
     - `build/conan/Release/examples/bin/cvkit_example_facemesh`
   - there is no bundled facemesh model asset yet, so repository coverage is currently provided by focused unit tests and stub backends
-- promptable segmentation decoder can now consume CUDA-resident `image_embeddings` by materializing them back to host before the current ONNX Runtime execution path
-- promptable segmentation encoder and combined flows can now also accept CUDA-resident `ImageValue` inputs; current ONNX Runtime execution still materializes them back to host before encoder execution
-- when an ONNX Runtime session is loaded with `ModelSpec.device.kind = cuda`, CUDA-resident promptable decoder embeddings can now flow through a real ORT CUDA tensor input path instead of always being copied back to host first
+- promptable segmentation decoder accepts CUDA-resident `image_embeddings`; `Model` places them onto the decoder backend native memory
+- promptable segmentation encoder and combined flows accept CUDA-resident `ImageValue` inputs
+- when an ONNX Runtime session is loaded with `ModelSpec.device.kind = cuda`, encoder CUDA preprocess launches on the scheduler stream and decoder embeddings can enter ORT as CUDA tensors
+- host ONNX Runtime sessions receive a scheduler D2H of CUDA images and tensors before CPU execution
   - current backend export contract still emits `float32` tensors only
 - tensor file format:
   - current writer emits `CVKTEMB3`
@@ -568,10 +577,10 @@ Current public data-contract notes:
 Current detection CUDA-preprocess status:
 
 - if CUDA language support is available at configure time, `cvkit::infer` builds a device-side YOLO preprocess kernel
-- if only `cudart` is available, detection still accepts `ImageValue(memory_device=cuda)` but currently falls back to:
-  - device-to-host copy
-  - existing CPU preprocess
-- on the TensorRT path with CUDA language enabled, detection can now produce a CUDA-resident float32 input tensor and bind it directly into TensorRT without an extra host-to-device upload
+- the kernel launches on the scheduler stream and emits a CUDA-resident float32 tensor
+- if the CUDA kernel is unavailable, `Model` places the CUDA image on host and the CPU preprocess path runs
+- TensorRT binds that CUDA tensor directly; host ONNX Runtime receives it after the scheduler D2H
+- host uint8 linear resize in infer goes through `cvkit::image::resize`
 - current CMake autodiscovery prefers:
   - `/usr/local/cuda-13.0/bin/nvcc`
   - then `/usr/local/bin/nvcc`
@@ -777,6 +786,9 @@ Verified locally:
 - tensor/image contracts now distinguish:
   - host layout validity
   - storage kind (`owned` vs `external_view`)
+- DL `Model` owns the CUDA stream, wait, and explicit image / tensor transfer
+- `cvkit::image::resize` and infer host uint8 linear resize use vendored `imgkit` when `CVKIT_ENABLE_IMGKIT=ON`
+- `classicdet` background-model capability session is available through `CapabilitySession`
 
 Current note on local backend selection:
 
@@ -790,16 +802,18 @@ Not yet finalized:
 - production-grade video writer abstraction outside the example support layer
 - generalized non-host / non-float32 tensor execution paths
 - production GPU preprocess and broader device-resident data flow
+- public `ICapability` wrapping of DL task families
+- split of `cvkit::media` and remaining `cvkit::image` operators onto `imgkit`
+- class-mask `INTER_NEAREST` and float32 logits resize still use OpenCV
 - more task families beyond detection, classification, segmentation, and promptable segmentation
-- stronger external-view / zero-copy ownership model beyond the current metadata-only `storage` contract
+- stronger external-view / zero-copy ownership model beyond the current `storage` contract
 
 ## Planned Next
 
 Near-term work planned from the current codebase state:
 
-- continue device-aware data-path work
-  - keep public contracts stable while preparing for CUDA-backed image/tensor paths
-- move from metadata-only device awareness toward real GPU preprocess support
+- split `cvkit::media` and replace remaining `cvkit::image` operators with `imgkit`
+- wrap DL tasks as public capability nodes after the current placement path stays stable
 - continue tightening the backend tensor-engine contract
   - especially around non-host and non-float32 execution support
 - add model-family adapters for pose and facemesh once concrete model assets are selected
@@ -842,5 +856,6 @@ GitHub Actions example:
 Current CI assumption:
 
 - OpenCV and ONNX Runtime are system-provided dependencies
+- `imgkit` is consumed from `depends/imgkit` when `CVKIT_ENABLE_IMGKIT=ON`
 - GStreamer is optional and auto-detected by the helper scripts
 - if these system dependencies are missing, the scripts skip instead of forcing a hard failure

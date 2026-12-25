@@ -715,6 +715,8 @@ TEST_CASE("model session_info exposes backend tensor metadata for yolo model")
     cvkit::infer::Backend backend = cvkit::infer::Backend::none;
 #if defined(CVKIT_WITH_ONNXRUNTIME)
     backend = cvkit::infer::Backend::onnxruntime;
+#elif defined(CVKIT_WITH_OPENVINO)
+    backend = cvkit::infer::Backend::openvino;
 #elif defined(CVKIT_WITH_TENSORRT)
     if (std::getenv("CVKIT_RUN_TENSORRT_SMOKE") == nullptr)
     {
@@ -1616,6 +1618,8 @@ TEST_CASE("model submit runs inference asynchronously and returns detections")
     cvkit::infer::Backend backend = cvkit::infer::Backend::none;
 #if defined(CVKIT_WITH_ONNXRUNTIME)
     backend = cvkit::infer::Backend::onnxruntime;
+#elif defined(CVKIT_WITH_OPENVINO)
+    backend = cvkit::infer::Backend::openvino;
 #elif defined(CVKIT_WITH_TENSORRT)
     if (std::getenv("CVKIT_RUN_TENSORRT_SMOKE") == nullptr)
     {
@@ -1748,6 +1752,8 @@ TEST_CASE("model run_sync accepts cuda image input for yolo detection")
     cvkit::infer::Backend backend = cvkit::infer::Backend::none;
     #if defined(CVKIT_WITH_ONNXRUNTIME)
     backend = cvkit::infer::Backend::onnxruntime;
+    #elif defined(CVKIT_WITH_OPENVINO)
+    backend = cvkit::infer::Backend::openvino;
     #elif defined(CVKIT_WITH_TENSORRT)
     if (std::getenv("CVKIT_RUN_TENSORRT_SMOKE") == nullptr)
     {
@@ -2686,3 +2692,54 @@ TEST_CASE("tensorrt detection public api covers sync async cuda input and prefer
     #endif
 }
 #endif
+
+TEST_CASE("openvino backend loads yolo11 model and returns detections for sample image")
+{
+#if defined(CVKIT_WITH_OPENVINO)
+    const auto source_root = std::filesystem::path(__FILE__).parent_path().parent_path();
+    const auto model_path  = source_root / "assets" / "models" / "yolo11n.onnx";
+    const auto labels_path = source_root / "assets" / "labels" / "coco80.txt";
+    const auto image_path  = source_root / "assets" / "images" / "test_001.jpg";
+
+    REQUIRE(std::filesystem::exists(model_path));
+    REQUIRE(std::filesystem::exists(labels_path));
+    REQUIRE(std::filesystem::exists(image_path));
+
+    cvkit::infer::ModelSpec spec{};
+    spec.model_path  = model_path.string();
+    spec.labels_path = labels_path.string();
+    spec.backend     = cvkit::infer::Backend::openvino;
+    spec.task        = cvkit::infer::TaskKind::detection;
+    spec.family      = "yolo11";
+
+    cvkit::infer::Model model;
+    REQUIRE(model.load(spec));
+    REQUIRE(model.loaded());
+    REQUIRE(model.backend() == cvkit::infer::Backend::openvino);
+    CHECK(cvkit::infer::backend_name(model.backend()) == "openvino");
+
+    const auto info = model.session_info();
+    REQUIRE_FALSE(info.inputs.empty());
+    REQUIRE_FALSE(info.outputs.empty());
+    CHECK(info.inputs.front().memory_device == cvkit::infer::MemoryDevice::host);
+    CHECK(info.outputs.front().memory_device == cvkit::infer::MemoryDevice::host);
+    CHECK_FALSE(info.inputs.front().shape.empty());
+    CHECK_FALSE(info.outputs.front().shape.empty());
+
+    const auto image = cv::imread(image_path.string(), cv::IMREAD_COLOR);
+    REQUIRE_FALSE(image.empty());
+
+    cvkit::core::Frame frame{};
+    frame.desc.width    = image.cols;
+    frame.desc.height   = image.rows;
+    frame.desc.channels = image.channels();
+    frame.desc.format   = cvkit::core::PixelFormat::bgr8;
+    frame.source        = image_path.string();
+    frame.data.assign(image.data, image.data + image.total() * image.elemSize());
+
+    const auto detections = model.run_detection(frame);
+    CHECK_FALSE(detections.empty());
+#else
+    SKIP("OpenVINO backend is not enabled in this build");
+#endif
+}

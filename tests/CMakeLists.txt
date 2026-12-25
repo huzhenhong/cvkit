@@ -82,6 +82,10 @@ if(CVKIT_ENABLE_TENSORRT)
     target_compile_definitions(cvkit_test_infer PRIVATE CVKIT_WITH_TENSORRT=1)
 endif()
 
+if(CVKIT_ENABLE_OPENVINO)
+    target_compile_definitions(cvkit_test_infer PRIVATE CVKIT_WITH_OPENVINO=1)
+endif()
+
 target_compile_features(cvkit_test_infer PRIVATE cxx_std_17)
 set_target_properties(cvkit_test_infer PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin
